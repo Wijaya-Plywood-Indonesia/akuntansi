@@ -203,6 +203,7 @@ class DetailsRelationManager extends RelationManager
                         TextInput::make('harga_jual')
                             ->label('Harga Jual')
                             ->numeric()
+                            ->minValue(0)
                             ->prefix('Rp')
                             ->dehydrated()
                             ->required()
