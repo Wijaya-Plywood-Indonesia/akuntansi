@@ -400,9 +400,9 @@ class DetailsRelationManager extends RelationManager
                                 $pakaiPpn
                             );
 
-                            if ($subtotalCek <= 0) {
+                            if ($subtotalCek < 0) {
                                 throw ValidationException::withMessages([
-                                    'subtotal' => 'Subtotal harus lebih dari 0.',
+                                    'subtotal' => 'Subtotal tidak boleh kurang dari 0.',
                                 ]);
                             }
                         } catch (ValidationException $e) {
@@ -450,9 +450,9 @@ class DetailsRelationManager extends RelationManager
                                 $pakaiPpn
                             );
 
-                            if ($subtotalCek <= 0) {
+                            if ($subtotalCek < 0) {
                                 throw ValidationException::withMessages([
-                                    'subtotal' => 'Subtotal harus lebih dari 0.',
+                                    'subtotal' => 'Subtotal tidak boleh kurang dari 0.',
                                 ]);
                             }
 
