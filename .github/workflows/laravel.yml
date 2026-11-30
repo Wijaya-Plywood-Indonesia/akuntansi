@@ -10,6 +10,10 @@ on:
         description: 'Branch atau tag yang di-deploy'
         required: true
         default: staging
+      run_shield:
+        description: 'Jalankan shield:generate?'
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-akuntansi
@@ -25,24 +29,31 @@ jobs:
       - name: Tentukan ref
         id: r
         run: |
+          SHIELD=false
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "ref=${{ inputs.ref }}" >> $GITHUB_OUTPUT
+            REF="${{ inputs.ref }}"
+            SHIELD="${{ inputs.run_shield }}"
           else
-            echo "ref=${GITHUB_REF_NAME}" >> $GITHUB_OUTPUT
+            REF="${GITHUB_REF_NAME}"
+            # tag rilis -> jalankan shield; merge ke staging -> skip
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then SHIELD=true; fi
           fi
+          echo "ref=$REF" >> $GITHUB_OUTPUT
+          echo "shield=$SHIELD" >> $GITHUB_OUTPUT
 
       - name: Deploy ke server
         uses: appleboy/ssh-action@v1.2.0
         env:
           APP_DIR: akuntansi
           GIT_REF: ${{ steps.r.outputs.ref }}
+          RUN_SHIELD: ${{ steps.r.outputs.shield }}
           APP_CONTAINER: akuntansi-app-1
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
-          envs: APP_DIR,GIT_REF,APP_CONTAINER
+          envs: APP_DIR,GIT_REF,APP_CONTAINER,RUN_SHIELD
           script_stop: true
           script: |
             set -euo pipefail
@@ -62,9 +73,11 @@ jobs:
             run php artisan migrate --force
             run php artisan route:clear
 
-            # shield:generate hanya dijalankan kalau paketnya ada
-            if run php artisan list --raw | grep -q '^shield:generate'; then
+            # shield:generate hanya untuk rilis/manual, dan hanya kalau paketnya ada
+            if [ "$RUN_SHIELD" = "true" ] && run php artisan list --raw | grep -q '^shield:generate'; then
               run php artisan shield:generate --all --panel=admin   # sesuaikan ID panel
+            else
+              echo "Skip shield:generate"
             fi
 
             run php artisan optimize
