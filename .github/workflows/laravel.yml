@@ -59,6 +59,7 @@ jobs:
             set -euo pipefail
             cd "$HOME/apps/$APP_DIR"
 
+            echo ">> git checkout $GIT_REF"
             git fetch --all --tags --prune
             if git show-ref --verify --quiet "refs/remotes/origin/$GIT_REF"; then
               git checkout "$GIT_REF"
@@ -69,19 +70,32 @@ jobs:
 
             run() { docker exec "$APP_CONTAINER" "$@"; }
 
+            echo ">> composer install"
             run composer install --no-dev --optimize-autoloader --no-interaction
+
+            echo ">> migrate"
             run php artisan migrate --force
+
+            echo ">> route:clear"
             run php artisan route:clear
 
             # shield:generate hanya untuk rilis/manual, dan hanya kalau paketnya ada
-            if [ "$RUN_SHIELD" = "true" ] && run php artisan list --raw | grep -q '^shield:generate'; then
-              run php artisan shield:generate --all --panel=admin   # sesuaikan ID panel
+            if [ "$RUN_SHIELD" = "true" ]; then
+              if run php artisan help shield:generate >/dev/null 2>&1; then
+                echo ">> shield:generate"
+                run php artisan shield:generate --all --panel=admin   # sesuaikan ID panel
+              else
+                echo ">> shield:generate tidak tersedia, dilewati"
+              fi
             else
-              echo "Skip shield:generate"
+              echo ">> Skip shield:generate"
             fi
 
-            run php artisan optimize
-            run php artisan queue:restart
+            echo ">> optimize"
+            run php artisan optimize 2>&1
+
+            echo ">> queue:restart"
+            run php artisan queue:restart 2>&1
 
             echo "Deploy $APP_DIR ($GIT_REF) selesai"
 
