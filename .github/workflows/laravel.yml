@@ -29,34 +29,44 @@ jobs:
       - name: Tentukan ref
         id: r
         run: |
-          SHIELD=false
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            REF="${{ inputs.ref }}"
-            SHIELD="${{ inputs.run_shield }}"
+            echo "ref=${{ inputs.ref }}" >> "$GITHUB_OUTPUT"
           else
-            REF="${GITHUB_REF_NAME}"
-            # tag rilis -> jalankan shield; merge ke staging -> skip
-            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then SHIELD=true; fi
+            echo "ref=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           fi
-          echo "ref=$REF" >> $GITHUB_OUTPUT
-          echo "shield=$SHIELD" >> $GITHUB_OUTPUT
 
       - name: Deploy ke server
         uses: appleboy/ssh-action@v1.2.0
         env:
           APP_DIR: akuntansi
-          GIT_REF: ${{ steps.r.outputs.ref }}
-          RUN_SHIELD: ${{ steps.r.outputs.shield }}
           APP_CONTAINER: akuntansi-app-1
+          GIT_REF: ${{ steps.r.outputs.ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          INPUT_SHIELD: ${{ inputs.run_shield || 'false' }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
-          envs: APP_DIR,GIT_REF,APP_CONTAINER,RUN_SHIELD
+          envs: APP_DIR,APP_CONTAINER,GIT_REF,EVENT_NAME,REF_TYPE,INPUT_SHIELD
           script_stop: true
           script: |
-            set -euo pipefail
+            set -eo pipefail
+            trap 'echo "!! GAGAL di baris $LINENO: $BASH_COMMAND"' ERR
+
+            APP_DIR="${APP_DIR:-akuntansi}"
+            APP_CONTAINER="${APP_CONTAINER:-akuntansi-app-1}"
+
+            # Tentukan apakah shield:generate dijalankan
+            SHIELD=false
+            if [ "${EVENT_NAME:-}" = "workflow_dispatch" ]; then
+              SHIELD="${INPUT_SHIELD:-false}"
+            elif [ "${REF_TYPE:-}" = "tag" ]; then
+              SHIELD=true
+            fi
+            echo ">> ref=$GIT_REF shield=$SHIELD"
+
             cd "$HOME/apps/$APP_DIR"
 
             echo ">> git checkout $GIT_REF"
@@ -79,25 +89,20 @@ jobs:
             echo ">> route:clear"
             run php artisan route:clear
 
-            # shield:generate hanya untuk rilis/manual, dan hanya kalau paketnya ada
-            if [ "$RUN_SHIELD" = "true" ]; then
-              if run php artisan help shield:generate >/dev/null 2>&1; then
-                echo ">> shield:generate"
-                run php artisan shield:generate --all --panel=admin   # sesuaikan ID panel
-              else
-                echo ">> shield:generate tidak tersedia, dilewati"
-              fi
+            if [ "$SHIELD" = "true" ]; then
+              echo ">> shield:generate"
+              run php artisan shield:generate --all --panel=admin   # sesuaikan ID panel
             else
-              echo ">> Skip shield:generate"
+              echo ">> skip shield:generate"
             fi
 
             echo ">> optimize"
-            run php artisan optimize 2>&1
+            run php artisan optimize
 
             echo ">> queue:restart"
-            run php artisan queue:restart 2>&1
+            run php artisan queue:restart
 
-            echo "Deploy $APP_DIR ($GIT_REF) selesai"
+            echo ">> Deploy $APP_DIR ($GIT_REF) selesai"
 
   release:
     needs: deploy
