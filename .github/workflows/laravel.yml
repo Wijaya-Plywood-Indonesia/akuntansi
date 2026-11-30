@@ -1,3 +1,7 @@
+# ============================================================
+# Deploy Akuntansi
+# VERSI: 2026-11-30-v5   <-- ubah angka ini tiap edit, lalu cek di log
+# ============================================================
 name: Deploy Akuntansi
 
 on:
@@ -29,6 +33,10 @@ jobs:
       - name: Tentukan ref
         id: r
         run: |
+          # Penanda: kalau baris ini tidak muncul di log, workflow versi lama yang jalan
+          echo "### WORKFLOW VERSI 2026-11-30-v5 ###"
+          echo "### commit workflow: ${GITHUB_SHA} (ref: ${GITHUB_REF}) ###"
+
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "ref=${{ inputs.ref }}" >> "$GITHUB_OUTPUT"
           else
@@ -53,12 +61,10 @@ jobs:
           script_stop: true
           script: |
             set -eo pipefail
-            trap 'echo "!! GAGAL di baris $LINENO: $BASH_COMMAND"' ERR
+            echo "### SCRIPT SERVER VERSI 2026-11-30-v5 ###"
 
-            APP_DIR="${APP_DIR:-akuntansi}"
-            APP_CONTAINER="${APP_CONTAINER:-akuntansi-app-1}"
-
-            # Tentukan apakah shield:generate dijalankan
+            # --- Tentukan apakah shield:generate dijalankan ---
+            # push ke staging -> skip | tag -> jalan | manual -> sesuai input
             SHIELD=false
             if [ "${EVENT_NAME:-}" = "workflow_dispatch" ]; then
               SHIELD="${INPUT_SHIELD:-false}"
@@ -69,6 +75,7 @@ jobs:
 
             cd "$HOME/apps/$APP_DIR"
 
+            # --- Ambil kode terbaru ---
             echo ">> git checkout $GIT_REF"
             git fetch --all --tags --prune
             if git show-ref --verify --quiet "refs/remotes/origin/$GIT_REF"; then
@@ -77,31 +84,30 @@ jobs:
             else
               git checkout "tags/$GIT_REF"
             fi
+            echo ">> commit di server: $(git log -1 --oneline)"
 
-            run() { docker exec "$APP_CONTAINER" "$@"; }
-
+            # --- Dependency & database ---
             echo ">> composer install"
-            run composer install --no-dev --optimize-autoloader --no-interaction
+            docker exec "$APP_CONTAINER" composer install --no-dev --optimize-autoloader --no-interaction
 
             echo ">> migrate"
-            run php artisan migrate --force
+            docker exec "$APP_CONTAINER" php artisan migrate --force
 
-            echo ">> route:clear"
-            run php artisan route:clear
+            # --- Dari sini trace aktif: tiap perintah tercetak dengan awalan "+" ---
+            set -x
 
+            # shield:generate hanya untuk rilis/manual (berat untuk update kecil)
             if [ "$SHIELD" = "true" ]; then
-              echo ">> shield:generate"
-              run php artisan shield:generate --all --panel=admin   # sesuaikan ID panel
-            else
-              echo ">> skip shield:generate"
+              docker exec "$APP_CONTAINER" php artisan shield:generate --all --panel=admin   # sesuaikan ID panel
             fi
 
-            echo ">> optimize"
-            run php artisan optimize
+            # cache config, route, view
+            docker exec "$APP_CONTAINER" php artisan optimize
 
-            echo ">> queue:restart"
-            run php artisan queue:restart
+            # restart worker supaya memakai kode baru
+            docker exec "$APP_CONTAINER" php artisan queue:restart
 
+            set +x
             echo ">> Deploy $APP_DIR ($GIT_REF) selesai"
 
   release:
