@@ -5,9 +5,9 @@ namespace App\Exports;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 /**
- * File export Jurnal Umum berisi 2 sheet:
- *  1. "jurnal berkelompok"  -> sheet utama: per tanggal dikelompokkan seperti jurnal Excel lama
- *  2. "isi jurnal"          -> urut tgl, no jurnal (tidak berubah)
+ * File export Jurnal Umum: satu sheet "jurnal berkelompok".
+ * Per tanggal dikelompokkan seperti jurnal Excel lama; kolom "no jurnal" = nomor baru 1,2,3,...
+ * dan kolom "no web" di sebelahnya = no jurnal asli di program.
  */
 class JurnalUmumWorkbookExport implements WithMultipleSheets
 {
@@ -21,7 +21,6 @@ class JurnalUmumWorkbookExport implements WithMultipleSheets
     {
         return [
             new JurnalUmumExport($this->tglDari, $this->tglSampai, $this->formatJurnal, true),
-            new JurnalUmumExport($this->tglDari, $this->tglSampai, $this->formatJurnal, false),
         ];
     }
 }
