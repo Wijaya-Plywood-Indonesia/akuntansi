@@ -25,6 +25,9 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 class JurnalUmumExport extends DefaultValueBinder implements FromCollection, WithColumnFormatting, WithColumnWidths, WithCustomValueBinder, WithEvents, WithHeadings, WithMapping, WithTitle
 {
+    /** @var array<string, int> [tgl|jurnal asli => nomor baru] (hanya sheet berkelompok) */
+    protected array $noBaru = [];
+
     protected int $rowIndex = 2; // Mulai row 3 (karena Row 1 = Total Summary, Row 2 = Headings)
 
     /**
@@ -56,7 +59,24 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
 
         $rows = $query->orderBy('tgl')->orderBy('jurnal')->orderBy('id')->get();
 
-        return $this->berkelompok ? $this->urutkanBerkelompok($rows) : $rows;
+        if (! $this->berkelompok) {
+            return $rows;
+        }
+
+        $rows = $this->urutkanBerkelompok($rows);
+
+        // Nomor baru 1,2,3,... mengikuti susunan berkelompok, bersambung sepanjang rentang export.
+        // 1 jurnal (tgl + no asli) = 1 nomor baru; semua barisnya memakai nomor yang sama.
+        $this->noBaru = [];
+        $urut = 0;
+        foreach ($rows as $r) {
+            $key = $r->tgl?->format('Y-m-d').'|'.$r->jurnal;
+            if (! isset($this->noBaru[$key])) {
+                $this->noBaru[$key] = ++$urut;
+            }
+        }
+
+        return $rows;
     }
 
     /**
@@ -173,37 +193,38 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
         return [
             // Baris 1: Summary / Total Header baris paling atas persis milik akuntan
             [
-                '=SUM(A3:A$ROW)', '', '', '', '', '', '', '', '', '', '', '', '',
-                '=SUM(N3:N$ROW)', '', '', '=SUM(Q3:Q$ROW)', '', '', '=SUM(T3:T$ROW)',
-                '', '', '=SUM(W3:W$ROW)', '=SUM(X3:X$ROW)', '',
+                '=SUM(A3:A$ROW)', '', '', '', '', '', '', '', '', '', '', '', '', '',
+                '=SUM(O3:O$ROW)', '', '', '=SUM(R3:R$ROW)', '', '', '=SUM(U3:U$ROW)',
+                '', '', '=SUM(X3:X$ROW)', '=SUM(Y3:Y$ROW)', '',
             ],
             // Baris 2: Header kolom
             [
                 'Nama Akun',      // A
                 'tgl',            // B
-                'jurnal',         // C
-                'No Akun',        // D
-                'No',             // E
-                'mm/keterangan',  // F
-                'Nama',           // G
-                'Keterangan',     // H
-                'map',            // I
-                'hit kbk',        // J
-                'Banyak',         // K
-                'M3',             // L
-                'Harga',          // M
-                'Total',          // N
-                'bykd',           // O
-                'm3d',            // P
-                'Debet',          // Q
-                'bykk',           // R
-                'm3k',            // S
-                'Kredit',         // T
-                '',               // U
+                'no jurnal',      // C  (sheet berkelompok: nomor baru 1,2,3,...)
+                $this->berkelompok ? 'no web' : '', // D  (no jurnal asli di program)
+                'No Akun',        // E
+                'No',             // F
+                'mm/keterangan',  // G
+                'Nama',           // H
+                'Keterangan',     // I
+                'map',            // J
+                'hit kbk',        // K
+                'Banyak',         // L
+                'M3',             // M
+                'Harga',          // N
+                'Total',          // O
+                'bykd',           // P
+                'm3d',            // Q
+                'Debet',          // R
+                'bykk',           // S
+                'm3k',            // T
+                'Kredit',         // U
                 '',               // V
-                'DEBET',          // W
-                'KREDIT',         // X
-                '',               // Y
+                '',               // W
+                'DEBET',          // X
+                'KREDIT',         // Y
+                '',               // Z
             ],
         ];
     }
@@ -238,48 +259,45 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
         }
 
         return [
-            $row->nama_akun,
-            $row->tgl ? ExcelDate::dateTimeToExcel($row->tgl) : null,
-            $row->jurnal,
-            $row->no_akun,
-            $noDokumen,
-            $row->mm,
-            $nama,
-            $keterangan,
-            $row->map,
-            $row->hit_kbk,
-            $row->banyak !== null ? (float) $row->banyak : null,
-            $row->m3 !== null ? (float) $row->m3 : null,
-            $row->harga !== null ? (float) $row->harga : null,
-            // N: Total -> formula dinamis sesuai hit_kbk: jika 'b' => K*M, jika 'm' => L*M, jika kosong => M
-            '=IF(J'.$r.'="b",K'.$r.'*M'.$r.',IF(J'.$r.'="m",L'.$r.'*M'.$r.',M'.$r.'))',
-            // O: bykd -> =IF(I{r}="d",K{r},"")
-            '=IF(I'.$r.'="d",K'.$r.',"")',
-            // P: m3d -> =IF(I{r}="d",L{r},"")
-            '=IF(I'.$r.'="d",L'.$r.',"")',
-            // Q: Debet -> =IF(I{r}="d",N{r},0)
-            '=IF(I'.$r.'="d",N'.$r.',0)',
-            // R: bykk -> =IF(I{r}="k",K{r},"")
-            '=IF(I'.$r.'="k",K'.$r.',"")',
-            // S: m3k -> =IF(I{r}="k",L{r},"")
-            '=IF(I'.$r.'="k",L'.$r.',"")',
-            // T: Kredit -> =IF(I{r}="k",N{r},0)
-            '=IF(I'.$r.'="k",N'.$r.',0)',
-            '', // U
+            $row->nama_akun,                                                        // A
+            $row->tgl ? ExcelDate::dateTimeToExcel($row->tgl) : null,               // B
+            $this->berkelompok
+                ? ($this->noBaru[$row->tgl?->format('Y-m-d').'|'.$row->jurnal] ?? $row->jurnal)
+                : $row->jurnal,                                                     // C
+            $this->berkelompok ? $row->jurnal : '',                                 // D: no web (no jurnal asli)
+            $row->no_akun,                                                          // E
+            $noDokumen,                                                             // F
+            $row->mm,                                                               // G
+            $nama,                                                                  // H
+            $keterangan,                                                            // I
+            $row->map,                                                              // J
+            $row->hit_kbk,                                                          // K
+            $row->banyak !== null ? (float) $row->banyak : null,                    // L
+            $row->m3 !== null ? (float) $row->m3 : null,                            // M
+            $row->harga !== null ? (float) $row->harga : null,                      // N
+            // O: Total -> jika hit_kbk 'b' => L*N, jika 'm' => M*N, jika kosong => N
+            '=IF(K'.$r.'="b",L'.$r.'*N'.$r.',IF(K'.$r.'="m",M'.$r.'*N'.$r.',N'.$r.'))',
+            '=IF(J'.$r.'="d",L'.$r.',"")',                                          // P: bykd
+            '=IF(J'.$r.'="d",M'.$r.',"")',                                          // Q: m3d
+            '=IF(J'.$r.'="d",O'.$r.',0)',                                           // R: Debet
+            '=IF(J'.$r.'="k",L'.$r.',"")',                                          // S: bykk
+            '=IF(J'.$r.'="k",M'.$r.',"")',                                          // T: m3k
+            '=IF(J'.$r.'="k",O'.$r.',0)',                                           // U: Kredit
             '', // V
             '', // W
             '', // X
             '', // Y
+            '', // Z
         ];
     }
 
     /**
-     * Kolom D (No Akun) dan E (No) selalu disimpan sebagai teks.
+     * Kolom E (No Akun) dan F (No) selalu disimpan sebagai teks.
      */
     public function bindValue(Cell $cell, $value): bool
     {
         if (
-            in_array($cell->getColumn(), ['D', 'E'], true)
+            in_array($cell->getColumn(), ['E', 'F'], true)
             && $value !== null
             && $value !== ''
         ) {
@@ -296,29 +314,30 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
         return [
             'A' => 38,
             'B' => 12,
-            'C' => 8,
+            'C' => 10,
             'D' => 10,
-            'E' => 18,
-            'F' => 8,
-            'G' => 28,
-            'H' => 40,
-            'I' => 6,
+            'E' => 10,
+            'F' => 18,
+            'G' => 8,
+            'H' => 28,
+            'I' => 40,
             'J' => 6,
-            'K' => 12,
+            'K' => 6,
             'L' => 12,
-            'M' => 17,
+            'M' => 12,
             'N' => 17,
-            'O' => 14,
-            'P' => 15,
-            'Q' => 17,
-            'R' => 10,
-            'S' => 15,
-            'T' => 17,
-            'U' => 8,
+            'O' => 17,
+            'P' => 14,
+            'Q' => 15,
+            'R' => 17,
+            'S' => 10,
+            'T' => 15,
+            'U' => 17,
             'V' => 8,
-            'W' => 14,
+            'W' => 8,
             'X' => 14,
             'Y' => 14,
+            'Z' => 14,
         ];
     }
 
@@ -326,20 +345,20 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
     {
         return [
             'B' => 'dd-mm-yyyy',
-            'D' => '@',
             'E' => '@',
-            'K' => '#,##0',
-            'L' => '#,##0.0000',
-            'M' => '#,##0',
+            'F' => '@',
+            'L' => '#,##0',
+            'M' => '#,##0.0000',
             'N' => '#,##0',
             'O' => '#,##0',
-            'P' => '#,##0.0000',
-            'Q' => '#,##0',
+            'P' => '#,##0',
+            'Q' => '#,##0.0000',
             'R' => '#,##0',
-            'S' => '#,##0.0000',
-            'T' => '#,##0',
-            'W' => '#,##0',
+            'S' => '#,##0',
+            'T' => '#,##0.0000',
+            'U' => '#,##0',
             'X' => '#,##0',
+            'Y' => '#,##0',
         ];
     }
 
@@ -351,7 +370,7 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
                 $lastRow = max($sheet->getHighestRow(), 2);
 
                 // Fix formula row 1 yang mengandung token $ROW
-                foreach (['A1', 'N1', 'Q1', 'T1', 'W1', 'X1'] as $coord) {
+                foreach (['A1', 'O1', 'R1', 'U1', 'X1', 'Y1'] as $coord) {
                     $cell = $sheet->getCell($coord);
                     $val = $cell->getValue();
                     if (is_string($val) && str_contains($val, '$ROW')) {
@@ -361,17 +380,17 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
 
                 $sheet->getParent()->getDefaultStyle()->getFont()->setName('Calibri')->setSize(11);
 
-                $fullRange = "A2:T{$lastRow}";
+                $fullRange = "A2:U{$lastRow}";
 
-                // 1. Fill Cyan (#CCFFFF) untuk kolom B sampai M (persis milik akuntan)
-                $sheet->getStyle("B2:M{$lastRow}")->applyFromArray([
+                // 1. Fill Cyan (#CCFFFF) untuk kolom B sampai N (tgl s/d Harga)
+                $sheet->getStyle("B2:N{$lastRow}")->applyFromArray([
                     'fill' => [
                         'fillType' => Fill::FILL_SOLID,
                         'startColor' => ['rgb' => 'CCFFFF'],
                     ],
                 ]);
 
-                // 2. Kolom A, C, dan N s/d T tetap putih / transparan
+                // 2. Kolom A dan C tetap putih
                 foreach (['A', 'C'] as $col) {
                     $sheet->getStyle("{$col}2:{$col}{$lastRow}")->applyFromArray([
                         'fill' => [
@@ -382,7 +401,7 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
                 }
 
                 // 3. Header Row 2: Bold & Alignment
-                $sheet->getStyle('A2:T2')->applyFromArray([
+                $sheet->getStyle('A2:U2')->applyFromArray([
                     'font' => ['bold' => true],
                     'alignment' => [
                         'horizontal' => Alignment::HORIZONTAL_CENTER,
@@ -391,7 +410,7 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
                 ]);
 
                 // Summary Row 1: Bold
-                $sheet->getStyle('A1:T1')->applyFromArray([
+                $sheet->getStyle('A1:U1')->applyFromArray([
                     'font' => ['bold' => true],
                 ]);
 
@@ -401,16 +420,16 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
 
                 // 5. Alignment data baris 3 s/d lastRow
                 if ($lastRow >= 3) {
-                    $sheet->getStyle("B3:C{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                    $sheet->getStyle("I3:J{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                    $sheet->getStyle("D3:F{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
-                    $sheet->getStyle("K3:T{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                    $sheet->getStyle("B3:D{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $sheet->getStyle("J3:K{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $sheet->getStyle("E3:G{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+                    $sheet->getStyle("L3:U{$lastRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
                 }
 
                 // Format teks untuk NO.AKUN dan NO
-                $sheet->getStyle("D3:E{$lastRow}")->getNumberFormat()->setFormatCode('@');
+                $sheet->getStyle("E3:F{$lastRow}")->getNumberFormat()->setFormatCode('@');
 
-                $sheet->setAutoFilter("A2:T{$lastRow}");
+                $sheet->setAutoFilter("A2:U{$lastRow}");
                 $sheet->freezePane('A3');
             },
         ];
