@@ -2,7 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Exports\JurnalUmumExport;
+use App\Exports\JurnalUmumWorkbookExport;
 use App\Models\Barang;
 use App\Models\JurnalLampiran;
 use App\Models\JurnalUmum as JurnalModel;
@@ -262,7 +262,7 @@ class JurnalUmum extends Page implements HasActions, HasForms
                     $fileName .= '.xlsx';
 
                     return Excel::download(
-                        new JurnalUmumExport($tglDari, $tglSampai),
+                        new JurnalUmumWorkbookExport($tglDari, $tglSampai),
                         $fileName
                     );
                 }),
