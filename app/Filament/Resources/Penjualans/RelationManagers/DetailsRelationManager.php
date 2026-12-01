@@ -58,6 +58,55 @@ class DetailsRelationManager extends RelationManager
 
         return max(0, round(($multiplier * $hargaFloat) - ($qtyFloat * $potonganFloat), 2));
     }
+
+    /**
+     * Hitung subtotal dengan membaca konfigurasi PPN dari header Penjualan.
+     */
+    protected function hitungSubtotalPenjualan($hargaJual, $qty, $kubikasi, $hitungDari, $potongan): float
+    {
+        $penjualan = $this->getOwnerRecord();
+        $ppnPersen = (float) ($penjualan?->ppn_persen ?? 0);
+
+        return static::hitungSubtotal(
+            $hargaJual,
+            $qty,
+            $kubikasi,
+            $hitungDari,
+            $potongan,
+            $ppnPersen,
+            $ppnPersen > 0
+        );
+    }
+
+    /**
+     * Sinkronkan sub_total, ppn_nominal, total, dan kembalian pada header Penjualan
+     * setelah detail ditambah, diubah, atau dihapus.
+     */
+    protected function syncPenjualanTotal(): void
+    {
+        $penjualan = $this->getOwnerRecord();
+        if (! $penjualan) {
+            return;
+        }
+
+        $subTotal = (float) $penjualan->details()->sum('subtotal');
+        $ppnPersen = (float) ($penjualan->ppn_persen ?? 0);
+        $ppnNominal = $ppnPersen > 0 ? round(($subTotal * $ppnPersen) / 100, 2) : 0;
+        $ongkir = (float) ($penjualan->ongkir ?? 0);
+        $totalAkhir = $subTotal + $ppnNominal + $ongkir;
+
+        $updateData = [
+            'sub_total' => $subTotal,
+            'ppn_nominal' => $ppnNominal,
+            'total' => $totalAkhir,
+        ];
+
+        if ((float) ($penjualan->bayar ?? 0) > 0) {
+            $updateData['kembalian'] = max(0, (float) $penjualan->bayar - $totalAkhir);
+        }
+
+        $penjualan->update($updateData);
+    }
     public function form(Schema $schema): Schema
     {
         return $schema
@@ -405,6 +454,8 @@ class DetailsRelationManager extends RelationManager
                                     'subtotal' => 'Subtotal tidak boleh kurang dari 0.',
                                 ]);
                             }
+
+                            $data['subtotal'] = $subtotalCek;
                         } catch (ValidationException $e) {
 
                             Notification::make()
@@ -417,7 +468,8 @@ class DetailsRelationManager extends RelationManager
                         }
 
                         return $data;
-                    }),
+                    })
+                    ->after(fn () => $this->syncPenjualanTotal()),
             ])
             ->recordActions([
                 EditAction::make()
@@ -468,12 +520,15 @@ class DetailsRelationManager extends RelationManager
                         }
 
                         return $data;
-                    }),
-                DeleteAction::make(),
+                    })
+                    ->after(fn () => $this->syncPenjualanTotal()),
+                DeleteAction::make()
+                    ->after(fn () => $this->syncPenjualanTotal()),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->after(fn () => $this->syncPenjualanTotal()),
                 ]),
             ]);
     }
