@@ -35,11 +35,12 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
         protected ?string $tglDari = null,
         protected ?string $tglSampai = null,
         protected bool $formatJurnal = true,
+        protected bool $berkelompok = false,
     ) {}
 
     public function title(): string
     {
-        return 'isi jurnal';
+        return $this->berkelompok ? 'jurnal berkelompok' : 'isi jurnal';
     }
 
     public function collection(): Collection
@@ -53,7 +54,118 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
             $query->whereDate('tgl', '<=', $this->tglSampai);
         }
 
-        return $query->orderBy('tgl')->orderBy('jurnal')->orderBy('id')->get();
+        $rows = $query->orderBy('tgl')->orderBy('jurnal')->orderBy('id')->get();
+
+        return $this->berkelompok ? $this->urutkanBerkelompok($rows) : $rows;
+    }
+
+    /**
+     * Urutan blok dalam satu tanggal (sheet "jurnal berkelompok"), meniru jurnal Excel lama:
+     * penjualan -> pembelian -> kas/biaya/gaji/parkir -> kayu masuk -> produksi.
+     * Di dalam blok: penjualan urut no SJ, pembelian urut no bk/bkl/bml, kayu masuk urut no seri.
+     * Nomor jurnal TIDAK diubah, hanya posisi barisnya.
+     */
+    private const KEL_PENJUALAN = 1;
+
+    private const KEL_PEMBELIAN = 2;
+
+    private const KEL_BIAYA = 3;
+
+    private const KEL_KAYU_MASUK = 4;
+
+    private const KEL_PRODUKSI = 5;
+
+    /** Jurnal "kas ..." tanpa dokumen: ikut blok jurnal sebelumnya (menurut no jurnal) di tanggal yang sama. */
+    private const KEL_IKUT_SEBELUMNYA = 0;
+
+    private function kelompokDari(?string $noDokumen): int
+    {
+        $no = trim((string) $noDokumen);
+
+        if ($no === '') {
+            return self::KEL_PRODUKSI; // di Excel lama: baris tanpa No = produksi
+        }
+        if (preg_match('~^sj\b~i', $no)) {
+            return self::KEL_PENJUALAN;
+        }
+        if (preg_match('~^(bk|bkl|bml)\b~i', $no)) {
+            return self::KEL_PEMBELIAN;
+        }
+        if (JurnalMasukFormatter::isMasuk($no)) {
+            return self::KEL_KAYU_MASUK;
+        }
+        if (JurnalProduksiFormatter::isProduksi($no)) {
+            return self::KEL_PRODUKSI;
+        }
+        if (preg_match('~^kas\b~i', $no)) {
+            return self::KEL_IKUT_SEBELUMNYA;
+        }
+
+        // beban, bbm, ongkos, gaji, parkir, piutang, pdam, pendapatan, dll
+        return self::KEL_BIAYA;
+    }
+
+    /**
+     * Kunci urut di dalam blok (menaik): penjualan = no SJ, pembelian = jenis (bk<bkl<bml) lalu
+     * no urutnya, kayu masuk = no seri. Blok lain [0,0,0] -> jatuh ke urutan no jurnal.
+     *
+     * @return array{0: int, 1: int, 2: int}
+     */
+    private function kunciUrut(int $kel, $row): array
+    {
+        $no = trim((string) $row->no_dokumen);
+
+        if ($kel === self::KEL_PENJUALAN && preg_match('~^sj\s*0*(\d+)~i', $no, $m)) {
+            return [(int) $m[1], 0, 0];
+        }
+        if ($kel === self::KEL_PEMBELIAN && preg_match('~^(bk|bkl|bml)\s*0*(\d+)(?:\s*-\s*0*(\d+))?~i', $no, $m)) {
+            $jenis = ['bk' => 1, 'bkl' => 2, 'bml' => 3][strtolower($m[1])];
+
+            return [$jenis, (int) $m[2], (int) ($m[3] ?? 0)];
+        }
+        if ($kel === self::KEL_KAYU_MASUK) {
+            $masuk = JurnalMasukFormatter::parse($row->no_dokumen, $row->nama, $row->keterangan);
+            $seri = $masuk['no'] ?? '';
+
+            return [ctype_digit(trim((string) $seri)) ? (int) $seri : PHP_INT_MAX, 0, 0];
+        }
+
+        return [0, 0, 0];
+    }
+
+    private function urutkanBerkelompok(Collection $rows): Collection
+    {
+        // 1 jurnal = 1 kelompok + 1 kunci urut (diambil dari baris pertamanya)
+        $info = [];
+        foreach ($rows as $r) {
+            $key = $r->tgl?->format('Y-m-d').'|'.$r->jurnal;
+            if (! isset($info[$key])) {
+                $kel = $this->kelompokDari($r->no_dokumen);
+                $info[$key] = ['kel' => $kel, 'urut' => $this->kunciUrut($kel, $r)];
+            }
+        }
+
+        // $rows sudah urut tgl, jurnal. Jurnal "kas" tanpa dokumen mewarisi blok DAN kunci urut jurnal
+        // sebelumnya di hari itu, jadi jatuh persis setelah jurnal tersebut.
+        $sebelumnya = [];
+        foreach ($info as $key => $i) {
+            $tgl = strstr($key, '|', true);
+            if ($i['kel'] === self::KEL_IKUT_SEBELUMNYA) {
+                $info[$key] = $sebelumnya[$tgl] ?? ['kel' => self::KEL_BIAYA, 'urut' => [0, 0, 0]];
+            } else {
+                $sebelumnya[$tgl] = $i;
+            }
+        }
+
+        $k = fn ($r) => $info[$r->tgl?->format('Y-m-d').'|'.$r->jurnal];
+
+        return $rows->sortBy([
+            fn ($a, $b) => $a->tgl <=> $b->tgl,
+            fn ($a, $b) => $k($a)['kel'] <=> $k($b)['kel'],
+            fn ($a, $b) => $k($a)['urut'] <=> $k($b)['urut'],
+            fn ($a, $b) => $a->jurnal <=> $b->jurnal,
+            fn ($a, $b) => $a->id <=> $b->id,
+        ])->values();
     }
 
     public function headings(): array

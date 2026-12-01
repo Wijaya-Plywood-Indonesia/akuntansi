@@ -33,6 +33,11 @@ class JurnalProduksiFormatter
         '1402.9', '1402.10', '1402.11', '1402.12', '1402.13', '1402.14', '1402.15', '1402.23',
     ];
 
+    public static function isProduksi(?string $noDokumen): bool
+    {
+        return (bool) preg_match(self::RE_NO_JURNAL, (string) $noDokumen);
+    }
+
     /**
      * @return array{no: null, nama: string, keterangan: ?string, jenis: string}|null
      *                                                                                null bila bukan baris produksi / pola keterangan tidak dikenali (dibiarkan apa adanya)
