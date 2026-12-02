@@ -246,7 +246,7 @@ class NeracaService
 
         if ($akunLabaRugi->isEmpty()) return 0.0;
 
-        $mutasi = JurnalUmum::whereBetween('tgl', [$start->format('Y-m-d'), $end->format('Y-m-d')])
+        $mutasi = JurnalUmum::where('tgl', '<=', $end->format('Y-m-d'))
             ->whereIn('no_akun', $akunLabaRugi->keys()->toArray())
             ->selectRaw("
                 no_akun,
