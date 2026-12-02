@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\JurnalPembantuHeader;
 use App\Models\JurnalUmum;
 use App\Models\SubAnakAkun;
+use App\Support\JurnalMasukFormatter;
 use Carbon\Carbon;
 
 class ArusKasPerAkunService
@@ -229,6 +230,22 @@ class ArusKasPerAkunService
     {
         $barisNota = $semuaBaris->first(fn($b) => filled($b->no_dokumen));
         $barisNama = $semuaBaris->first(fn($b) => filled($b->nama));
+
+        // Jurnal kayu masuk (import web): no_dokumen & nama berisi nomor panjang
+        // "MASUK/20261103/0211202634141010". Ringkas jadi "Seri 244 - Nama Supplier".
+        foreach ($semuaBaris as $b) {
+            $masuk = JurnalMasukFormatter::parse($b->no_dokumen, $b->nama, $b->keterangan);
+            if ($masuk) {
+                $teks = 'Seri ' . $masuk['no'];
+                if ($masuk['nama']) {
+                    $teks .= ' - ' . $masuk['nama'];
+                }
+                if ($masuk['lahan']) {
+                    $teks .= ' (Lahan ' . $masuk['lahan'] . ')';
+                }
+                return $teks;
+            }
+        }
 
         $noNota = optional($barisNota)->no_dokumen;
         $namaPihak = optional($barisNama)->nama;
