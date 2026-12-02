@@ -552,7 +552,7 @@
                 @php
                     $indukDebet = (float) ($induk->ns_debet ?? 0);
                     $indukKredit = (float) ($induk->ns_kredit ?? 0);
-                    $indukHasSaldo = $indukDebet > 0 || $indukKredit > 0;
+                    $indukHasSaldo = $indukDebet != 0 || $indukKredit != 0;
                 @endphp
 
                 @if ($this->tampilkanSaldoNol || $indukHasSaldo)
@@ -578,11 +578,11 @@
                                 </span>
                             </div>
                             <div class="ns-cols">
-                                <span class="ns-col-val {{ $indukDebet > 0 ? 'has-val' : 'zero' }}">
-                                    {{ $indukDebet > 0 ? number_format($indukDebet, 0, ',', '.') : '-' }}
+                                <span class="ns-col-val {{ $indukDebet != 0 ? 'has-val' : 'zero' }}">
+                                    {{ $indukDebet != 0 ? number_format($indukDebet, 0, ',', '.') : '-' }}
                                 </span>
-                                <span class="ns-col-val {{ $indukKredit > 0 ? 'has-val' : 'zero' }}">
-                                    {{ $indukKredit > 0 ? number_format($indukKredit, 0, ',', '.') : '-' }}
+                                <span class="ns-col-val {{ $indukKredit != 0 ? 'has-val' : 'zero' }}">
+                                    {{ $indukKredit != 0 ? number_format($indukKredit, 0, ',', '.') : '-' }}
                                 </span>
                             </div>
                         </div>

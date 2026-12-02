@@ -26,6 +26,11 @@ class RekapArusKas extends Page
         return Width::Full;
     }
 
+    public static function shouldRegisterNavigation(): bool
+{
+    return false;
+}
+
     // ── Preset periode ──
     public string $periodeAktif = 'hari_ini';
 
