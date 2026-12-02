@@ -94,10 +94,15 @@ class NeracaSaldoPage extends Page
                 $sum = $jurnalSums->get((string) $sub->kode_sub_anak_akun);
                 $d = (float) ($sum->total_debit ?? 0);
                 $k = (float) ($sum->total_kredit ?? 0);
-                $net = $d - $k;
+                $isKredit = in_array(strtolower($sub->saldo_normal ?? 'debit'), ['kredit', 'credit', 'k'], true);
 
-                $subDebet = $net > 0 ? $net : 0.0;
-                $subKredit = $net < 0 ? abs($net) : 0.0;
+                if ($isKredit) {
+                    $subDebet = 0.0;
+                    $subKredit = $k - $d;
+                } else {
+                    $subDebet = $d - $k;
+                    $subKredit = 0.0;
+                }
 
                 $sub->setAttribute('ns_debet', $subDebet);
                 $sub->setAttribute('ns_kredit', $subKredit);
