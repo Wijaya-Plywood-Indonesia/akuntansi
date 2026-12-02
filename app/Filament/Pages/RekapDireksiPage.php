@@ -45,10 +45,6 @@ class RekapDireksiPage extends Page
                 'label' => 'Rekap Penjualan',
                 'component' => 'rekap-direksi.rekap-penjualan-sheet',
             ],
-            'arus-kas' => [
-                'label' => 'Arus Kas',
-                'component' => 'rekap-direksi.arus-kas-sheet',
-            ],
             'piutang-sj' => [
                 'label' => 'Piutang SJ',
                 'component' => 'rekap-direksi.piutang-sj-sheet',
@@ -72,10 +68,6 @@ class RekapDireksiPage extends Page
             'hutang' => [
                 'label' => 'Hutang',
                 'component' => 'rekap-direksi.hutang-sheet',
-            ],
-            'penjualan' => [
-                'label' => 'Penjualan',
-                'component' => 'rekap-direksi.penjualan-sheet',
             ],
         ];
     }
