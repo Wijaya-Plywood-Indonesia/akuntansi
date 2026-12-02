@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\JurnalPembantuHeader;
 use App\Models\JurnalUmum;
 use App\Models\SubAnakAkun;
+use App\Support\JurnalMasukFormatter;
 use Carbon\Carbon;
 
 class ArusKasPerAkunService
@@ -230,6 +231,22 @@ class ArusKasPerAkunService
         $barisNota = $semuaBaris->first(fn($b) => filled($b->no_dokumen));
         $barisNama = $semuaBaris->first(fn($b) => filled($b->nama));
 
+        // Jurnal kayu masuk (import web): no_dokumen & nama berisi nomor panjang
+        // "MASUK/20261103/0211202634141010". Ringkas jadi "Seri 244 - Nama Supplier".
+        foreach ($semuaBaris as $b) {
+            $masuk = JurnalMasukFormatter::parse($b->no_dokumen, $b->nama, $b->keterangan);
+            if ($masuk) {
+                $teks = 'Seri ' . $masuk['no'];
+                if ($masuk['nama']) {
+                    $teks .= ' - ' . $masuk['nama'];
+                }
+                if ($masuk['lahan']) {
+                    $teks .= ' (Lahan ' . $masuk['lahan'] . ')';
+                }
+                return $teks;
+            }
+        }
+
         $noNota = optional($barisNota)->no_dokumen;
         $namaPihak = optional($barisNama)->nama;
 
@@ -266,6 +283,15 @@ class ArusKasPerAkunService
             $catatanUser = trim($keteranganKasMentah);
         }
 
+        // Teks bawaan sistem "Metode bayar ERP: Transfer | industri" tidak perlu
+        // ditampilkan; cukup nota & nama pihak (mis. "SJ 9988 - Lamhot").
+        if ($catatanUser !== null && preg_match('/^\s*Metode bayar ERP/i', $catatanUser)) {
+            $catatanUser = null;
+        }
+        if ($catatanUser === null && preg_match('/^\s*Metode bayar ERP/i', $keteranganKasMentah)) {
+            $keteranganKasMentah = '';
+        }
+
         if ($noNota || $namaPihak) {
             // Nota & nama digabung dengan " - " (satu kesatuan info dokumen),
             // dipisah dari catatan user dengan " | ". Mis.
@@ -274,6 +300,13 @@ class ArusKasPerAkunService
             // nama itu satu kelompok info yang sama, beda level dengan
             // catatan bebas yang diketik user.
             $notaDanNama = collect([$noNota, $namaPihak])->filter()->implode(' - ');
+
+            // Nota pembelian (bml / bm, mis. "bml 0045-3006 - sutiyem
+            // mendek") ditaruh DI DEPAN karena itu yang dicari; catatan panjang
+            // seperti "bkl 0004-1604 // 244x122x0.5 s kw-4 @lembar" di belakang.
+            if ($noNota && preg_match('/^\s*(bml|bm)\b/i', (string) $noNota)) {
+                return collect([$notaDanNama, $catatanUser])->filter()->implode(' | ');
+            }
 
             return collect([$catatanUser, $notaDanNama])->filter()->implode(' | ');
         }
