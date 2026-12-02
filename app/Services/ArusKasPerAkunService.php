@@ -283,6 +283,15 @@ class ArusKasPerAkunService
             $catatanUser = trim($keteranganKasMentah);
         }
 
+        // Teks bawaan sistem "Metode bayar ERP: Transfer | industri" tidak perlu
+        // ditampilkan; cukup nota & nama pihak (mis. "SJ 9988 - Lamhot").
+        if ($catatanUser !== null && preg_match('/^\s*Metode bayar ERP/i', $catatanUser)) {
+            $catatanUser = null;
+        }
+        if ($catatanUser === null && preg_match('/^\s*Metode bayar ERP/i', $keteranganKasMentah)) {
+            $keteranganKasMentah = '';
+        }
+
         if ($noNota || $namaPihak) {
             // Nota & nama digabung dengan " - " (satu kesatuan info dokumen),
             // dipisah dari catatan user dengan " | ". Mis.
@@ -291,6 +300,13 @@ class ArusKasPerAkunService
             // nama itu satu kelompok info yang sama, beda level dengan
             // catatan bebas yang diketik user.
             $notaDanNama = collect([$noNota, $namaPihak])->filter()->implode(' - ');
+
+            // Nota pembelian (bml / bm, mis. "bml 0045-3006 - sutiyem
+            // mendek") ditaruh DI DEPAN karena itu yang dicari; catatan panjang
+            // seperti "bkl 0004-1604 // 244x122x0.5 s kw-4 @lembar" di belakang.
+            if ($noNota && preg_match('/^\s*(bml|bm)\b/i', (string) $noNota)) {
+                return collect([$notaDanNama, $catatanUser])->filter()->implode(' | ');
+            }
 
             return collect([$catatanUser, $notaDanNama])->filter()->implode(' | ');
         }
