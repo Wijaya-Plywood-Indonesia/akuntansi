@@ -416,6 +416,69 @@ class JurnalUmum extends Page implements HasActions, HasForms
                 : null;
         });
 
+        // ── Rapikan tampilan jurnal otomatis (MASUK/REP/ROT/DRY/JOIN/KEDI/HP) ──
+        // Hanya untuk tampilan: baris ini cuma dibaca (select sebagian kolom,
+        // tidak pernah di-save), data di database TIDAK berubah. Aturannya
+        // sama dengan ekspor Excel (JurnalUmumExport):
+        //   MASUK -> No. Dokumen = Seri, Nama = supplier, Keterangan = lahan
+        //   REP/ROT/... -> No. Dokumen kosong, Nama = label proses, Keterangan = deskripsi barang
+        // Lahan kayu masuk tidak ada di keterangan jurnal umum; adanya di
+        // keterangan ITEM jurnal pembantu (mis. "F", "AB"). Cari lewat
+        // (no. jurnal, no. akun, nilai) lalu pakai satu per satu.
+        $lahanPool = [];
+        $jurnalMasuk = $historyJurnals
+            ->filter(fn ($h) => \App\Support\JurnalMasukFormatter::isMasuk($h->no_dokumen)
+                && str_starts_with((string) $h->no_akun, '1402'))
+            ->pluck('jurnal')->unique()->values();
+        if ($jurnalMasuk->isNotEmpty()) {
+            \App\Models\JurnalPembantuHeader::query()
+                ->where('modul_asal', 'pembelian_kayu')
+                ->where('no_akun', 'like', '1402%')
+                ->whereIn('jurnal', $jurnalMasuk)
+                ->with('items:id,jurnal_pembantu_header_id,keterangan')
+                ->orderBy('id')
+                ->get(['id', 'jurnal', 'no_akun', 'total_nilai'])
+                ->each(function ($h) use (&$lahanPool) {
+                    $lahanPool[$h->jurnal.'|'.$h->no_akun][] = [
+                        'nilai' => (float) $h->total_nilai,
+                        'lahan' => $h->items->pluck('keterangan')
+                            ->map(fn ($v) => trim((string) $v))->filter()->unique()->implode(', '),
+                    ];
+                });
+        }
+
+        $historyJurnals->each(function ($hj) use (&$lahanPool) {
+            $noDok = $hj->no_dokumen;
+            $masuk = \App\Support\JurnalMasukFormatter::parse($noDok, $hj->nama, $hj->keterangan);
+            if ($masuk !== null) {
+                $lahan = $masuk['lahan'];
+                $kunci = $hj->jurnal.'|'.$hj->no_akun;
+                if ($lahan === null && ! empty($lahanPool[$kunci])) {
+                    foreach ($lahanPool[$kunci] as $i => $cand) {
+                        if (abs($cand['nilai'] - (float) $hj->total) < 1) {
+                            $lahan = $cand['lahan'] ?: null;
+                            array_splice($lahanPool[$kunci], $i, 1);
+                            break;
+                        }
+                    }
+                }
+                $hj->setAttribute('no-dokumen', $masuk['no']);
+                $hj->setAttribute('nama', $masuk['nama'] ?? $hj->nama);
+                $hj->setAttribute('keterangan', $lahan);
+
+                return;
+            }
+
+            $produksi = \App\Support\JurnalProduksiFormatter::parse(
+                $noDok, $hj->nama, $hj->keterangan, $hj->no_akun, $hj->nama_akun
+            );
+            if ($produksi !== null) {
+                $hj->setAttribute('no-dokumen', $produksi['no']);
+                $hj->setAttribute('nama', $produksi['nama']);
+                $hj->setAttribute('keterangan', $produksi['keterangan']);
+            }
+        });
+
         $totalsQuery = JurnalModel::query();
         if ($modeJurnalTunggal) {
             $totalsQuery->where('jurnal', $this->filterJurnalNomor);
