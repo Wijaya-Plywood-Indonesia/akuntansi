@@ -244,6 +244,7 @@ class LabaRugi extends Page
                 'beban_usaha'     => 0,
                 'pendapatan_lain' => 0,
                 'beban_lain'      => 0,
+                'beban_pajak'     => 0,
             ];
 
             foreach ($sections as $section) {
@@ -254,10 +255,11 @@ class LabaRugi extends Page
             }
 
             $penjualanBersih = $r['pendapatan'] - $r['retur_potongan'];
-            $totalHPP        = abs($r['hpp']) + abs($r['beban_produksi']);
+            $totalHPP        = $r['hpp'] + $r['beban_produksi'];
             $labaKotor       = $penjualanBersih - $totalHPP;
             $labaUsaha       = $labaKotor - $r['beban_usaha'];
             $labaSblPajak    = $labaUsaha + $r['pendapatan_lain'] - $r['beban_lain'];
+            $labaBersih      = $labaSblPajak - $r['beban_pajak'];
 
             $ringkasan[$key] = [
                 'total_pendapatan'   => $r['pendapatan'],
@@ -266,6 +268,8 @@ class LabaRugi extends Page
                 'laba_kotor'         => $labaKotor,
                 'laba_usaha'         => $labaUsaha,
                 'laba_sebelum_pajak' => $labaSblPajak,
+                'total_beban_pajak'  => $r['beban_pajak'],
+                'laba_bersih'        => $labaBersih,
                 'total_beban_usaha'  => $r['beban_usaha'],
             ];
         }
