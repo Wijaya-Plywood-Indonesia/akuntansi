@@ -58,4 +58,22 @@ class JurnalMasukFormatter
             'no_jurnal' => $j['no'],
         ];
     }
+
+    /**
+     * Keterangan ringkas untuk tampilan daftar: "Sanip | Seri 575" (+ " | Lahan F" bila ada).
+     * null bila bukan baris MASUK.
+     */
+    public static function ringkasKeterangan(?string $noDokumen, ?string $nama, ?string $keterangan): ?string
+    {
+        $m = self::parse($noDokumen, $nama, $keterangan);
+        if ($m === null) {
+            return null;
+        }
+
+        return collect([
+            $m['nama'],
+            'Seri '.$m['no'],
+            $m['lahan'] ? 'Lahan '.$m['lahan'] : null,
+        ])->filter()->implode(' | ');
+    }
 }

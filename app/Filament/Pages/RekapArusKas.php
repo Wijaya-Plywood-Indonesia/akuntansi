@@ -18,6 +18,13 @@ class RekapArusKas extends Page
     protected static ?string $navigationLabel = 'Rekap Arus Kas';
     protected static ?int $navigationSort = -9;
 
+    // Disembunyikan dari menu (halaman & kodenya tetap ada, tidak dihapus).
+    // Untuk menampilkan lagi, ubah menjadi true atau hapus method ini.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     protected string $view = 'filament.pages.rekap-arus-kas';
 
     public const MAX_RENTANG_HARI = 365;
@@ -25,11 +32,6 @@ class RekapArusKas extends Page
     {
         return Width::Full;
     }
-
-    public static function shouldRegisterNavigation(): bool
-{
-    return false;
-}
 
     // ── Preset periode ──
     public string $periodeAktif = 'hari_ini';

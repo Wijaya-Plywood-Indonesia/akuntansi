@@ -66,8 +66,13 @@ class JurnalPembantuHeadersTable
                 // ── ④ Keterangan (terpotong + tooltip full) ───────────────
                 TextColumn::make('keterangan')
                     ->label('Keterangan')
+                    // Kayu masuk: "Sanip | Seri 575" (tampilan saja; teks asli di tooltip)
+                    ->formatStateUsing(fn ($state, $record) => \App\Support\JurnalMasukFormatter::ringkasKeterangan(
+                        $record->no_dokumen, null, $record->keterangan
+                    ) ?? $state)
                     ->limit(55)
-                    ->tooltip(fn ($record) => strlen((string) $record->keterangan) > 55
+                    ->tooltip(fn ($record) => (strlen((string) $record->keterangan) > 55
+                        || \App\Support\JurnalMasukFormatter::isMasuk($record->no_dokumen))
                         ? $record->keterangan
                         : null
                     )
