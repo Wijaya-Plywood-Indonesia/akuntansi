@@ -6,13 +6,21 @@ use App\Models\Penjualan;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
+use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class PenjualanExport implements FromCollection, WithHeadings, WithMapping, ShouldAutoSize, WithStyles
+class PenjualanExport implements FromCollection, WithHeadings, WithMapping, ShouldAutoSize, WithStyles, WithEvents
 {
+    /** Kolom "Total Nota" (O) — di-merge per nota supaya tidak terhitung ganda saat di-SUM. */
+    private const KOLOM_TOTAL_NOTA = 'O';
+
+    /** @var array<int, array{0:int,1:int}> baris awal & akhir (nomor baris Excel) tiap nota yang punya >1 baris */
+    protected array $rentangMerge = [];
+
     public function __construct(
         protected ?string $tglDari = null,
         protected ?string $tglSampai = null,
@@ -31,19 +39,29 @@ class PenjualanExport implements FromCollection, WithHeadings, WithMapping, Shou
             ->get();
 
         $rows = collect();
+        $this->rentangMerge = [];
+        $barisExcel = 2; // baris 1 = heading
 
         foreach ($penjualans as $p) {
             if ($p->details->isEmpty()) {
                 $rows->push([
                     'penjualan' => $p,
                     'detail' => null,
+                    'pertama' => true,
                 ]);
+                $barisExcel++;
             } else {
-                foreach ($p->details as $d) {
+                $awal = $barisExcel;
+                foreach ($p->details as $i => $d) {
                     $rows->push([
                         'penjualan' => $p,
                         'detail' => $d,
+                        'pertama' => $i === 0,
                     ]);
+                    $barisExcel++;
+                }
+                if ($barisExcel - 1 > $awal) {
+                    $this->rentangMerge[] = [$awal, $barisExcel - 1];
                 }
             }
         }
@@ -101,7 +119,8 @@ class PenjualanExport implements FromCollection, WithHeadings, WithMapping, Shou
             $d ? $d->satuan : '-',
             $d ? $d->harga_jual : 0,
             $d ? $d->subtotal : 0,
-            $p->total ?? 0,
+            // Total Nota hanya di baris pertama tiap nota (sel di-merge di AfterSheet)
+            ($row['pertama'] ?? true) ? ($p->total ?? 0) : null,
             $p->user?->name ?? '-',
             $p->validator?->name ?? '-',
             $p->kendaraan ?? '-',
@@ -124,6 +143,22 @@ class PenjualanExport implements FromCollection, WithHeadings, WithMapping, Shou
                     'startColor' => ['rgb' => '1F4ED8'],
                 ],
             ],
+        ];
+    }
+
+    public function registerEvents(): array
+    {
+        return [
+            AfterSheet::class => function (AfterSheet $event) {
+                $sheet = $event->sheet->getDelegate();
+                $k = self::KOLOM_TOTAL_NOTA;
+
+                foreach ($this->rentangMerge as [$awal, $akhir]) {
+                    $sheet->mergeCells("{$k}{$awal}:{$k}{$akhir}");
+                    $sheet->getStyle("{$k}{$awal}")->getAlignment()
+                        ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER);
+                }
+            },
         ];
     }
 }
