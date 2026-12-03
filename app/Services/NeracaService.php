@@ -28,7 +28,7 @@ class NeracaService
             $qty   = $this->getSaldoQtyDinamis($start, $end, $jenisFilter);
             $m3    = $this->getSaldoM3Dinamis($start, $end, $jenisFilter);
 
-            $labaRugiBerjalan = $this->hitungLabaRugiBerjalanDinamis($start, $end);
+            $labaRugi = $this->hitungLabaRugiBerjalanDinamis($start, $end);
 
             $result[$key] = array_merge(
                 [
@@ -36,7 +36,7 @@ class NeracaService
                     'tahun' => $periode['tahun'],
                     'bulan' => $periode['bulan']
                 ],
-                $this->buildNeraca($groups, $saldo, $qty, $m3, $labaRugiBerjalan)
+                $this->buildNeraca($groups, $saldo, $qty, $m3, $labaRugi)
             );
         }
 
@@ -227,15 +227,25 @@ class NeracaService
         return $result;
     }
 
-    private function hitungLabaRugiBerjalanDinamis(Carbon $start, Carbon $end): float
+    /**
+     * Hitung Laba (Rugi) Ditahan (tahun-tahun sebelumnya) dan Laba (Rugi) Tahun Berjalan
+     * secara terpisah sesuai standar akuntansi (PSAK / SAK).
+     *
+     * @return array{ditahan: float, berjalan: float}
+     */
+    private function hitungLabaRugiBerjalanDinamis(Carbon $start, Carbon $end): array
     {
         $rootLabaRugi = DB::table('akun_groups')->whereNull('parent_id')
             ->whereRaw('LOWER(nama) LIKE ?', ['%laba rugi%'])->first();
 
-        if (!$rootLabaRugi) return 0.0;
+        if (!$rootLabaRugi) {
+            return ['ditahan' => 0.0, 'berjalan' => 0.0];
+        }
 
         $allGroupIds = $this->getAllChildGroupIds($rootLabaRugi->id);
-        if (empty($allGroupIds)) return 0.0;
+        if (empty($allGroupIds)) {
+            return ['ditahan' => 0.0, 'berjalan' => 0.0];
+        }
 
         $akunLabaRugi = DB::table('akun_group_anak_akun as pivot')
             ->join('anak_akuns as aa', 'aa.id', '=', 'pivot.anak_akun_id')
@@ -244,47 +254,63 @@ class NeracaService
             ->select('saa.kode_sub_anak_akun', 'saa.saldo_normal')
             ->get()->keyBy('kode_sub_anak_akun');
 
-        if ($akunLabaRugi->isEmpty()) return 0.0;
-
-        $mutasi = JurnalUmum::where('tgl', '<=', $end->format('Y-m-d'))
-            ->whereIn('no_akun', $akunLabaRugi->keys()->toArray())
-            ->selectRaw("
-                no_akun,
-                SUM(
-                    CASE WHEN LOWER(map) = 'd' THEN 
-                        CASE 
-                            WHEN LOWER(hit_kbk) = 'b' THEN COALESCE(banyak, 0) * COALESCE(harga, 0)
-                            WHEN LOWER(hit_kbk) = 'm' THEN COALESCE(m3, 0) * COALESCE(harga, 0)
-                            ELSE COALESCE(harga, 0)
-                        END
-                    ELSE 0 END
-                ) as total_debit,
-                SUM(
-                    CASE WHEN LOWER(map) = 'k' THEN 
-                        CASE 
-                            WHEN LOWER(hit_kbk) = 'b' THEN COALESCE(banyak, 0) * COALESCE(harga, 0)
-                            WHEN LOWER(hit_kbk) = 'm' THEN COALESCE(m3, 0) * COALESCE(harga, 0)
-                            ELSE COALESCE(harga, 0)
-                        END
-                    ELSE 0 END
-                ) as total_kredit
-            ")
-            ->groupBy('no_akun')->get()->keyBy('no_akun');
-
-        $laba = 0.0;
-        foreach ($akunLabaRugi as $kode => $akun) {
-            $debit  = (float) ($mutasi[$kode]->total_debit  ?? 0);
-            $kredit = (float) ($mutasi[$kode]->total_kredit ?? 0);
-            $isKredit = in_array(strtolower($akun->saldo_normal ?? 'debit'), ['kredit', 'credit', 'k']);
-
-            if ($isKredit) {
-                $laba += $kredit - $debit;
-            } else {
-                $laba -= $debit - $kredit;
-            }
+        if ($akunLabaRugi->isEmpty()) {
+            return ['ditahan' => 0.0, 'berjalan' => 0.0];
         }
 
-        return $laba;
+        $startOfYear = $end->copy()->startOfYear()->format('Y-m-d');
+        $endDate     = $end->format('Y-m-d');
+
+        $selectExpr = "
+            no_akun,
+            SUM(
+                CASE WHEN LOWER(map) = 'd' THEN 
+                    CASE 
+                        WHEN LOWER(hit_kbk) = 'b' THEN COALESCE(banyak, 0) * COALESCE(harga, 0)
+                        WHEN LOWER(hit_kbk) = 'm' THEN COALESCE(m3, 0) * COALESCE(harga, 0)
+                        ELSE COALESCE(harga, 0)
+                    END
+                ELSE 0 END
+            ) as total_debit,
+            SUM(
+                CASE WHEN LOWER(map) = 'k' THEN 
+                    CASE 
+                        WHEN LOWER(hit_kbk) = 'b' THEN COALESCE(banyak, 0) * COALESCE(harga, 0)
+                        WHEN LOWER(hit_kbk) = 'm' THEN COALESCE(m3, 0) * COALESCE(harga, 0)
+                        ELSE COALESCE(harga, 0)
+                    END
+                ELSE 0 END
+            ) as total_kredit
+        ";
+
+        $kodeList = $akunLabaRugi->keys()->toArray();
+
+        $mutasiDitahan = JurnalUmum::where('tgl', '<', $startOfYear)
+            ->whereIn('no_akun', $kodeList)
+            ->selectRaw($selectExpr)
+            ->groupBy('no_akun')->get()->keyBy('no_akun');
+
+        $mutasiBerjalan = JurnalUmum::whereBetween('tgl', [$startOfYear, $endDate])
+            ->whereIn('no_akun', $kodeList)
+            ->selectRaw($selectExpr)
+            ->groupBy('no_akun')->get()->keyBy('no_akun');
+
+        $sumLaba = function ($mutasi) use ($akunLabaRugi): float {
+            $laba = 0.0;
+            foreach ($akunLabaRugi as $kode => $akun) {
+                $debit    = (float) ($mutasi[$kode]->total_debit  ?? 0);
+                $kredit   = (float) ($mutasi[$kode]->total_kredit ?? 0);
+                $isKredit = in_array(strtolower($akun->saldo_normal ?? 'debit'), ['kredit', 'credit', 'k']);
+
+                $laba += $isKredit ? ($kredit - $debit) : -($debit - $kredit);
+            }
+            return $laba;
+        };
+
+        return [
+            'ditahan'  => $sumLaba($mutasiDitahan),
+            'berjalan' => $sumLaba($mutasiBerjalan),
+        ];
     }
 
     private function getAllChildGroupIds(int $parentId): array
@@ -323,18 +349,21 @@ class NeracaService
         ])->whereNull('parent_id')->visible()->ordered()->get();
     }
 
-    private function buildNeraca(Collection $groups, array $saldo, array $qty = [], array $m3 = [], float $labaRugiBerjalan = 0.0): array
+    private function buildNeraca(Collection $groups, array $saldo, array $qty = [], array $m3 = [], array $labaRugi = ['ditahan' => 0.0, 'berjalan' => 0.0]): array
     {
         $aktiva = ['sections' => [], 'total' => 0.0];
         $pasiva = ['sections' => [], 'total' => 0.0];
 
         foreach ($groups as $rootGroup) {
             $namaUpper = strtoupper(trim($rootGroup->nama));
+            $expectedNormal = str_contains($namaUpper, 'AKTIVA')
+                ? 'debit'
+                : (str_contains($namaUpper, 'PASIVA') ? 'kredit' : null);
 
             if ($rootGroup->childrenRecursive->isEmpty()) {
-                [$sections, $totalRoot] = $this->buildSectionsFromRoot($rootGroup, $saldo, $qty, $m3);
+                [$sections, $totalRoot] = $this->buildSectionsFromRoot($rootGroup, $saldo, $qty, $m3, $expectedNormal);
             } else {
-                [$sections, $totalRoot] = $this->buildSections($rootGroup->childrenRecursive, $saldo, $qty, $m3);
+                [$sections, $totalRoot] = $this->buildSections($rootGroup->childrenRecursive, $saldo, $qty, $m3, $expectedNormal);
             }
 
             $data = ['sections' => $sections, 'total' => $totalRoot];
@@ -346,20 +375,39 @@ class NeracaService
             }
         }
 
-        if ($labaRugiBerjalan != 0) {
+        $labaDitahan  = (float) ($labaRugi['ditahan']  ?? 0.0);
+        $labaBerjalan = (float) ($labaRugi['berjalan'] ?? 0.0);
+
+        if ($labaDitahan != 0) {
+            $pasiva['sections'][] = [
+                'group'        => 'Laba Ditahan',
+                'items'        => [[
+                    'kode'  => '—',
+                    'nama'  => 'Saldo Laba (Rugi) Tahun Sebelumnya',
+                    'nilai' => $labaDitahan,
+                    'qty'   => null,
+                    'm3'    => null,
+                ]],
+                'total'        => $labaDitahan,
+                'sub_sections' => [],
+            ];
+            $pasiva['total'] += $labaDitahan;
+        }
+
+        if ($labaBerjalan != 0) {
             $pasiva['sections'][] = [
                 'group'        => 'Laba Rugi Berjalan',
                 'items'        => [[
                     'kode'  => '—',
                     'nama'  => 'Laba (Rugi) Periode Berjalan',
-                    'nilai' => $labaRugiBerjalan,
+                    'nilai' => $labaBerjalan,
                     'qty'   => null,
                     'm3'    => null,
                 ]],
-                'total'        => $labaRugiBerjalan,
+                'total'        => $labaBerjalan,
                 'sub_sections' => [],
             ];
-            $pasiva['total'] += $labaRugiBerjalan;
+            $pasiva['total'] += $labaBerjalan;
         }
 
         return [
@@ -370,7 +418,23 @@ class NeracaService
         ];
     }
 
-    private function buildSectionsFromRoot(AkunGroup $rootGroup, array $saldo, array $qty = [], array $m3 = []): array
+    /**
+     * Terapkan tanda negatif jika akun merupakan akun kontra terhadap sisi Neraca-nya
+     * (misal: Akumulasi Penyusutan bersaldo normal kredit di sisi Aktiva, atau Prive bersaldo normal debit di sisi Pasiva).
+     */
+    private function applyContraSign(float $nilai, ?string $saldoNormal, ?string $expectedNormal): float
+    {
+        if ($expectedNormal === null || $nilai == 0.0) {
+            return $nilai;
+        }
+
+        $isKredit = in_array(strtolower($saldoNormal ?? 'debit'), ['kredit', 'credit', 'k']);
+        $isContra = ($expectedNormal === 'debit' && $isKredit) || ($expectedNormal === 'kredit' && !$isKredit);
+
+        return $isContra ? -$nilai : $nilai;
+    }
+
+    private function buildSectionsFromRoot(AkunGroup $rootGroup, array $saldo, array $qty = [], array $m3 = [], ?string $expectedNormal = null): array
     {
         $items = [];
         $total = 0.0;
@@ -380,7 +444,7 @@ class NeracaService
             : $rootGroup->anakAkuns()->orderBy('kode_anak_akun')->get();
 
         foreach ($anakAkuns as $anakAkun) {
-            $nilaiAkun = $this->hitungNilaiAkun($anakAkun, $saldo);
+            $nilaiAkun = $this->hitungNilaiAkun($anakAkun, $saldo, $expectedNormal);
 
             $q = 0.0;
             $vol = 0.0;
@@ -390,7 +454,11 @@ class NeracaService
             $subAkunList = [];
             if ($anakAkun->subAnakAkuns->isNotEmpty()) {
                 foreach ($anakAkun->subAnakAkuns as $sub) {
-                    $valSub = $saldo[$sub->kode_sub_anak_akun] ?? 0.0;
+                    $valSub = $this->applyContraSign(
+                        (float) ($saldo[$sub->kode_sub_anak_akun] ?? 0.0),
+                        $sub->saldo_normal ?? null,
+                        $expectedNormal
+                    );
                     $qtySub = isset($qty[$sub->kode_sub_anak_akun]) ? (float) $qty[$sub->kode_sub_anak_akun] : null;
                     $m3Sub = isset($m3[$sub->kode_sub_anak_akun]) ? (float) $m3[$sub->kode_sub_anak_akun] : null;
                     $subAkunList[] = [
@@ -440,7 +508,7 @@ class NeracaService
         ]], $total];
     }
 
-    private function buildSections(Collection $groups, array $saldo, array $qty = [], array $m3 = []): array
+    private function buildSections(Collection $groups, array $saldo, array $qty = [], array $m3 = [], ?string $expectedNormal = null): array
     {
         $sections = [];
         $totalAll = 0.0;
@@ -453,7 +521,7 @@ class NeracaService
                 $totalSection = 0.0;
 
                 foreach ($group->anakAkuns as $anakAkun) {
-                    $nilaiAkun = $this->hitungNilaiAkun($anakAkun, $saldo);
+                    $nilaiAkun = $this->hitungNilaiAkun($anakAkun, $saldo, $expectedNormal);
 
                     $q = 0.0;
                     $vol = 0.0;
@@ -463,7 +531,11 @@ class NeracaService
                     $subAkunList = [];
                     if ($anakAkun->subAnakAkuns->isNotEmpty()) {
                         foreach ($anakAkun->subAnakAkuns as $sub) {
-                            $valSub = $saldo[$sub->kode_sub_anak_akun] ?? 0.0;
+                            $valSub = $this->applyContraSign(
+                                (float) ($saldo[$sub->kode_sub_anak_akun] ?? 0.0),
+                                $sub->saldo_normal ?? null,
+                                $expectedNormal
+                            );
                             $qtySub = isset($qty[$sub->kode_sub_anak_akun]) ? (float) $qty[$sub->kode_sub_anak_akun] : null;
                             $m3Sub = isset($m3[$sub->kode_sub_anak_akun]) ? (float) $m3[$sub->kode_sub_anak_akun] : null;
                             $subAkunList[] = [
@@ -513,7 +585,7 @@ class NeracaService
                 ];
                 $totalAll += $totalSection;
             } else {
-                [$subSections, $totalBranch] = $this->buildSections($group->children, $saldo, $qty, $m3);
+                [$subSections, $totalBranch] = $this->buildSections($group->children, $saldo, $qty, $m3, $expectedNormal);
                 $sections[] = [
                     'group'        => $group->nama,
                     'items'        => [],
@@ -526,19 +598,23 @@ class NeracaService
         return [$sections, $totalAll];
     }
 
-    private function hitungNilaiAkun($anakAkun, array $saldo): float
+    private function hitungNilaiAkun($anakAkun, array $saldo, ?string $expectedNormal = null): float
     {
         $total = 0.0;
         if ($anakAkun->subAnakAkuns->isNotEmpty()) {
             foreach ($anakAkun->subAnakAkuns as $sub) {
-                $total += $saldo[$sub->kode_sub_anak_akun] ?? 0.0;
+                $total += $this->applyContraSign(
+                    (float) ($saldo[$sub->kode_sub_anak_akun] ?? 0.0),
+                    $sub->saldo_normal ?? null,
+                    $expectedNormal
+                );
             }
         } elseif ($anakAkun->children->isNotEmpty()) {
             foreach ($anakAkun->children as $child) {
-                $total += $this->hitungNilaiAkun($child, $saldo);
+                $total += $this->hitungNilaiAkun($child, $saldo, $expectedNormal);
             }
         } else {
-            $total = $saldo[$anakAkun->kode_anak_akun] ?? 0.0;
+            $total = (float) ($saldo[$anakAkun->kode_anak_akun] ?? 0.0);
         }
         return $total;
     }
