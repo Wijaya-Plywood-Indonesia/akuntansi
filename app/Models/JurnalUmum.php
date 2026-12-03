@@ -135,10 +135,17 @@ class JurnalUmum extends Model
             if (empty($jurnal->diposting_oleh) && Auth::check()) {
                 $jurnal->diposting_oleh = Auth::id();
             }
+
+            // Nomor jurnal bulanan (reset tiap tanggal 1, mulai 2026-12-01):
+            // diberikan saat baris pertama sebuah jurnal dibuat.
+            if (! empty($jurnal->jurnal) && ! empty($jurnal->tgl)) {
+                \App\Support\NomorJurnalBulanan::pastikan((int) $jurnal->jurnal, $jurnal->tgl);
+            }
         });
 
         static::deleted(function (self $jurnal) {
             JurnalPembantuHeader::bersihkanLampiranJikaKosong((int) $jurnal->jurnal);
+            \App\Support\NomorJurnalBulanan::bersihkanBilaKosong((int) $jurnal->jurnal);
         });
     }
 }

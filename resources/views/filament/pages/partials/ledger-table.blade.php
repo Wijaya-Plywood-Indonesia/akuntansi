@@ -192,7 +192,7 @@ $saldoAkhirM3  = $isPersediaan ? ($saldoAwalM3 + $totalM3)   : null;
             <td class="lgt-tgl">
                 {{ \Carbon\Carbon::parse($row->trx->tgl)->format('d/m/Y') }}
             </td>
-            <td class="lgt-jurnal r">{{ $row->trx->jurnal }}</td>
+            <td class="lgt-jurnal r">{{ \App\Support\NomorJurnalBulanan::tampil($row->trx->jurnal) }}</td>
             <td class="lgt-nama" title="{{ $row->trx->nama }}">
                 {{ $row->trx->nama ?? '—' }}
             </td>
