@@ -8,7 +8,7 @@ use Maatwebsite\Excel\Concerns\WithMultipleSheets;
  * File export Jurnal Umum berisi 2 sheet:
  *  1. "jurnal berkelompok" -> per tanggal dikelompokkan seperti jurnal Excel lama; kolom "no jurnal" =
  *     nomor baru 1,2,3,... dan kolom "no web" di sebelahnya = no jurnal asli di program
- *  2. "isi jurnal"         -> sheet lama, urut tgl + no jurnal asli (tidak berubah)
+ *  2. "isi jurnal"         -> sheet lama, urut tgl + no jurnal di program (Desember dst. = nomor bulanan)
  */
 class JurnalUmumWorkbookExport implements WithMultipleSheets
 {
