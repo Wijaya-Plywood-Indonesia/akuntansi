@@ -150,6 +150,12 @@ class BukuBesar extends Page
         $this->saldoAwalM3Map  = [];
 
         foreach ($rows as $row) {
+            // Akun nominal (4xxx Pendapatan & 5xxx Beban/HPP) di-reset ke 0 setiap awal bulan.
+            $noAkun = (string) $row->no_akun;
+            if (str_starts_with($noAkun, '4') || str_starts_with($noAkun, '5')) {
+                continue;
+            }
+
             // Disimpan dalam konvensi "debit positif" (raw, belum disesuaikan
             // saldo_normal). Penyesuaian tanda untuk akun kredit-normal tetap
             // dilakukan di getTotalRecursive() / getTotalRecursiveQty() /

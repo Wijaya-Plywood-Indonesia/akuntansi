@@ -8,7 +8,7 @@
 
     $nodeDebet = (float) ($node->ns_debet ?? 0);
     $nodeKredit = (float) ($node->ns_kredit ?? 0);
-    $nodeHasSaldo = $nodeDebet > 0 || $nodeKredit > 0;
+    $nodeHasSaldo = $nodeDebet != 0 || $nodeKredit != 0;
 @endphp
 
 @if ($tampilkanSaldoNol || $nodeHasSaldo)
@@ -38,11 +38,11 @@
             </span>
 
             <div class="ns-cols">
-                <span class="ns-col-val {{ $nodeDebet > 0 ? 'has-val' : 'zero' }}">
-                    {{ $nodeDebet > 0 ? number_format($nodeDebet, 0, ',', '.') : '-' }}
+                <span class="ns-col-val {{ $nodeDebet != 0 ? 'has-val' : 'zero' }}">
+                    {{ $nodeDebet != 0 ? number_format($nodeDebet, 0, ',', '.') : '-' }}
                 </span>
-                <span class="ns-col-val {{ $nodeKredit > 0 ? 'has-val' : 'zero' }}">
-                    {{ $nodeKredit > 0 ? number_format($nodeKredit, 0, ',', '.') : '-' }}
+                <span class="ns-col-val {{ $nodeKredit != 0 ? 'has-val' : 'zero' }}">
+                    {{ $nodeKredit != 0 ? number_format($nodeKredit, 0, ',', '.') : '-' }}
                 </span>
             </div>
         </div>
@@ -61,7 +61,7 @@
                     @php
                         $subDebet = (float) ($sub->ns_debet ?? 0);
                         $subKredit = (float) ($sub->ns_kredit ?? 0);
-                        $subHasSaldo = $subDebet > 0 || $subKredit > 0;
+                        $subHasSaldo = $subDebet != 0 || $subKredit != 0;
                         $isUtang = $sub->tipe_buku_pembantu === 'utang';
                         $isCampuran = $sub->tipe_buku_pembantu === 'campuran';
                         $isPiutang = $sub->tipe_buku_pembantu === 'piutang' || $isUtang || $isCampuran;
@@ -81,11 +81,11 @@
                                     @endif
                                 </span>
                                 <div class="ns-cols">
-                                    <span class="ns-col-val {{ $subDebet > 0 ? 'has-val' : 'zero' }}">
-                                        {{ $subDebet > 0 ? number_format($subDebet, 0, ',', '.') : '-' }}
+                                    <span class="ns-col-val {{ $subDebet != 0 ? 'has-val' : 'zero' }}">
+                                        {{ $subDebet != 0 ? number_format($subDebet, 0, ',', '.') : '-' }}
                                     </span>
-                                    <span class="ns-col-val {{ $subKredit > 0 ? 'has-val' : 'zero' }}">
-                                        {{ $subKredit > 0 ? number_format($subKredit, 0, ',', '.') : '-' }}
+                                    <span class="ns-col-val {{ $subKredit != 0 ? 'has-val' : 'zero' }}">
+                                        {{ $subKredit != 0 ? number_format($subKredit, 0, ',', '.') : '-' }}
                                     </span>
                                 </div>
                             </div>
