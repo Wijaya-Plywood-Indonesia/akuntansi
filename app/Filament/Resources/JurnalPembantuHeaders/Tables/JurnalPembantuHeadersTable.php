@@ -41,6 +41,9 @@ class JurnalPembantuHeadersTable
                 // ── ② No. Jurnal  +  Tanggal · Jenis Transaksi (stacked) ──
                 TextColumn::make('jurnal')
                     ->label('No. Jurnal')
+                    // Jurnal Desember dst.: nomor bulanan (reset tiap tanggal 1) setelah diposting;
+                    // sebelum diposting tampil "draft <nomor sementara>". Jurnal lama: nomor lama.
+                    ->formatStateUsing(fn ($state, $record) => \App\Support\NomorJurnalBulanan::tampilHeader($state, $record->tgl_transaksi))
                     ->sortable()
                     ->searchable()
                     ->weight('bold')

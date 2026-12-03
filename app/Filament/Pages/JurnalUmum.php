@@ -9,6 +9,8 @@ use App\Models\JurnalUmum as JurnalModel;
 use App\Models\Pembeli;
 use App\Models\Supplier;
 use App\Models\SubAnakAkun;
+use App\Services\NomorJurnalService;
+use App\Support\NomorJurnalBulanan;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -171,11 +173,73 @@ class JurnalUmum extends Page implements HasActions, HasForms
         }
     }
 
+    /**
+     * Nomor jurnal yang DILIHAT user di form untuk tanggal yang sedang dipilih:
+     * - tanggal sebelum 2026-12-01 : nomor lama (maks nomor internal + 1)
+     * - tanggal Desember dst.      : nomor bulanan berikutnya (reset 1 tiap bulan)
+     */
     protected function getNextJurnalNumber(): int
+    {
+        $periode = NomorJurnalBulanan::periodeDari($this->tgl ?? now()->format('Y-m-d'));
+
+        if ($periode !== null) {
+            return NomorJurnalBulanan::berikutnya($periode);
+        }
+
+        return $this->nomorInternalBerikutnya();
+    }
+
+    /** Nomor internal berikutnya (maks nomor di Jurnal Umum + 1) — perilaku lama. */
+    protected function nomorInternalBerikutnya(): int
     {
         $last = JurnalModel::max('jurnal');
 
         return $last ? (int) $last + 1 : 1;
+    }
+
+    /**
+     * Nomor INTERNAL untuk jurnal di form (kunci lampiran foto dll). Jurnal lama:
+     * sama dengan nomor yang tampil. Jurnal bulanan: nomor internal jurnal yang
+     * sudah ada, atau calon nomor internal baru (maks Jurnal Umum/Pembantu + 1).
+     */
+    public function nomorInternalForm(): int
+    {
+        $periode = NomorJurnalBulanan::periodeDari($this->tgl ?? now()->format('Y-m-d'));
+
+        if ($periode === null) {
+            return (int) $this->jurnal;
+        }
+
+        $ada = NomorJurnalBulanan::cariInternal($periode, (int) $this->jurnal);
+        if ($ada !== null) {
+            return $ada;
+        }
+
+        return $this->calonNomorInternalBaru();
+    }
+
+    /** Calon nomor internal untuk jurnal baru: maks nomor di Jurnal Umum / Jurnal Pembantu + 1. */
+    protected function calonNomorInternalBaru(): int
+    {
+        return max(
+            (int) (JurnalModel::max('jurnal') ?? 0),
+            (int) (\App\Models\JurnalPembantuHeader::max('jurnal') ?? 0)
+        ) + 1;
+    }
+
+    /** Tanggal form berubah -> nomor otomatis ikut menyesuaikan bulannya (kecuali diketik manual). */
+    public function updatedTgl($value): void
+    {
+        if (! $this->jurnalManual) {
+            $this->jurnal = $this->getNextJurnalNumber();
+
+            foreach ($this->items as &$item) {
+                $item['jurnal'] = $this->jurnal;
+            }
+            unset($item);
+        }
+
+        $this->persistDraftState();
     }
 
     private function persistDraftState(): void
@@ -349,7 +413,7 @@ class JurnalUmum extends Page implements HasActions, HasForms
                     ->orWhere('no-dokumen', 'like', "%{$needle}%")
                     ->orWhere('mm', 'like', "%{$needle}%");
                 if (is_numeric($needle)) {
-                    $q->orWhere('jurnal', (int) $needle);
+                    $q->orWhereIn('jurnal', NomorJurnalBulanan::internalDariNomorTampil((int) $needle));
                 }
             });
         }
@@ -409,6 +473,11 @@ class JurnalUmum extends Page implements HasActions, HasForms
         $pemostingNames = $pemostingIds->isNotEmpty()
             ? \App\Models\User::whereIn('id', $pemostingIds)->pluck('name', 'id')
             : collect();
+
+        // Nomor yang dilihat user (jurnal Desember dst. = nomor bulanan; jurnal lama = nomor lama).
+        $historyJurnals->each(function ($hj) {
+            $hj->no_jurnal_tampil = NomorJurnalBulanan::tampil($hj->jurnal);
+        });
 
         $historyJurnals->each(function ($hj) use ($pemostingNames) {
             $hj->nama_pemosting = $hj->diposting_oleh
@@ -503,7 +572,7 @@ class JurnalUmum extends Page implements HasActions, HasForms
                     ->orWhere('no-dokumen', 'like', "%{$needle}%")
                     ->orWhere('mm', 'like', "%{$needle}%");
                 if (is_numeric($needle)) {
-                    $q->orWhere('jurnal', (int) $needle);
+                    $q->orWhereIn('jurnal', NomorJurnalBulanan::internalDariNomorTampil((int) $needle));
                 }
             });
         }
@@ -575,6 +644,7 @@ class JurnalUmum extends Page implements HasActions, HasForms
             'modeTidakBalance' => $modeTidakBalance,
             'jurnalTidakBalance' => $jurnalTidakBalance,
             'nomorJurnalDitampilkan' => $this->filterJurnalNomor,
+            'nomorJurnalTampil' => filled($this->filterJurnalNomor) ? NomorJurnalBulanan::tampil($this->filterJurnalNomor) : null,
             'lampiranCounts' => $lampiranCounts,
             'lampiranThumbs' => $lampiranThumbs,
             'lampiranUrls' => $lampiranUrls,
@@ -952,11 +1022,26 @@ class JurnalUmum extends Page implements HasActions, HasForms
             return;
         }
 
+        // Periode jurnal ini menurut tanggal baris pertama: null = jurnal lama
+        // (sebelum 2026-12-01), selain itu 'YYYY-MM' (nomor reset tiap bulan).
+        $tglJurnal = $this->items[0]['tgl'] ?? $this->tgl;
+        $periode = NomorJurnalBulanan::periodeDari($tglJurnal);
+
+        // Nomor internal jurnal yang sudah ada untuk nomor yang tampil di form (jurnal bulanan).
+        $internalAda = $periode !== null
+            ? NomorJurnalBulanan::cariInternal($periode, (int) $this->jurnal)
+            : null;
+
         // ── Auto-resolve jika No. Jurnal ternyata sudah dipakai transaksi lain.
         //    Dilewati kalau No. Jurnal diketik manual oleh user (disengaja,
         //    mis. menambah baris ke nomor jurnal yang sudah ada). ──
-        if (! $this->jurnalManual && JurnalModel::where('jurnal', $this->jurnal)->exists()) {
+        $nomorSudahDipakai = $periode !== null
+            ? $internalAda !== null
+            : JurnalModel::where('jurnal', $this->jurnal)->exists();
+
+        if (! $this->jurnalManual && $nomorSudahDipakai) {
             $this->jurnal = $this->getNextJurnalNumber();
+            $internalAda = null;
 
             foreach ($this->items as &$item) {
                 $item['jurnal'] = $this->jurnal;
@@ -974,7 +1059,27 @@ class JurnalUmum extends Page implements HasActions, HasForms
         }
 
         try {
-            DB::transaction(function () {
+            DB::transaction(function () use ($periode, $internalAda, $tglJurnal) {
+                // Nomor internal yang dipakai untuk menyimpan.
+                // - Jurnal lama: nomor yang tampil = nomor internal (perilaku lama).
+                // - Jurnal bulanan: pakai nomor internal jurnal yang sudah ada (menambah
+                //   baris), atau nomor internal baru. Calon nomor yang dipratinjau di form
+                //   (kunci lampiran foto) dipakai kalau masih kosong; kalau tidak, ambil dari counter.
+                $nomorInternal = (int) $this->jurnal;
+
+                if ($periode !== null) {
+                    if ($internalAda !== null) {
+                        $nomorInternal = $internalAda;
+                    } else {
+                        $calon = $this->calonNomorInternalBaru();
+                        $terpakai = JurnalModel::where('jurnal', $calon)->exists()
+                            || \App\Models\JurnalPembantuHeader::where('jurnal', $calon)->exists();
+
+                        $nomorInternal = $terpakai ? NomorJurnalService::nextJurnal() : $calon;
+                        NomorJurnalBulanan::rencanakan($nomorInternal, (int) $this->jurnal);
+                    }
+                }
+
                 // ── Insert DEBIT dulu semua, baru KREDIT (urutan input asli
                 //    tetap dijaga di dalam masing-masing grup) agar id di DB
                 //    juga berurutan debit → kredit.
@@ -989,6 +1094,7 @@ class JurnalUmum extends Page implements HasActions, HasForms
 
                 foreach ($sorted as $item) {
                     $insertData = $item;
+                    $insertData['jurnal'] = $nomorInternal;
                     unset($insertData['total']);
                     unset($insertData['nama_barang']);
 
@@ -1383,7 +1489,7 @@ class JurnalUmum extends Page implements HasActions, HasForms
     {
         return Action::make('lampiran')
             ->label('Lampiran')
-            ->modalHeading(fn (array $arguments) => 'Lampiran — No. Jurnal '.($arguments['jurnal'] ?? '-'))
+            ->modalHeading(fn (array $arguments) => 'Lampiran — No. Jurnal '.($arguments['no'] ?? NomorJurnalBulanan::tampil($arguments['jurnal'] ?? null) ?? '-'))
             ->modalSubmitActionLabel('Simpan')
             ->form([
                 FileUpload::make('paths')
@@ -1426,7 +1532,7 @@ class JurnalUmum extends Page implements HasActions, HasForms
                     ]
                 );
 
-                Notification::make()->title('Lampiran untuk jurnal #'.$jurnal.' disimpan')->success()->send();
+                Notification::make()->title('Lampiran untuk jurnal #'.NomorJurnalBulanan::tampil($jurnal).' disimpan')->success()->send();
             });
     }
 

@@ -738,10 +738,10 @@
                             class="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg outline-none font-bold text-gray-800 dark:text-gray-200 shadow-sm focus:border-amber-400">
 
                         @php
-                            $lampiranAktifSaatIni = \App\Models\JurnalLampiran::where('jurnal', (int) $jurnal)->first();
+                            $lampiranAktifSaatIni = \App\Models\JurnalLampiran::where('jurnal', $this->nomorInternalForm())->first();
                             $jmlLampiranAktifSaatIni = count($lampiranAktifSaatIni->paths ?? []);
                         @endphp
-                        <button type="button" wire:click="mountAction('lampiran', { jurnal: {{ (int) $jurnal }} })"
+                        <button type="button" wire:click="mountAction('lampiran', { jurnal: {{ $this->nomorInternalForm() }}, no: {{ (int) $jurnal }} })"
                             class="w-full mt-1 flex items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-bold rounded-lg transition-colors
                                 @if ($jmlLampiranAktifSaatIni > 0) text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 hover:bg-emerald-100 dark:hover:bg-emerald-900/40
                                 @else
@@ -1780,7 +1780,7 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                     d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 110 20A10 10 0 0112 2z" />
                             </svg>
-                            Menampilkan hanya Nomor Jurnal #{{ $nomorJurnalDitampilkan }} (dari Rekap Arus Kas)
+                            Menampilkan hanya Nomor Jurnal #{{ $nomorJurnalTampil ?? $nomorJurnalDitampilkan }} (dari Rekap Arus Kas)
                         </div>
                         <button type="button" wire:click="tampilkanSemuaJurnal"
                             class="px-4 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-[10px] font-black uppercase tracking-widest transition-none whitespace-nowrap">
@@ -2160,7 +2160,7 @@
 
                                     <div class="text-center pt-0.5">
                                         <span
-                                            class="inline-flex items-center px-2 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 text-[10px] font-black text-gray-600 dark:text-gray-300">#{{ $hj->jurnal }}</span>
+                                            class="inline-flex items-center px-2 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 text-[10px] font-black text-gray-600 dark:text-gray-300">#{{ $hj->no_jurnal_tampil ?? $hj->jurnal }}</span>
                                     </div>
 
                                     <div class="text-right text-xs pt-0.5">
@@ -2240,7 +2240,7 @@
                                                         <span
                                                             class="font-mono font-black text-amber-600 dark:text-amber-500 text-xs">{{ $hj->no_akun }}</span>
                                                         <span
-                                                            class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 text-[9px] font-black text-gray-600 dark:text-gray-300">#{{ $hj->jurnal }}</span>
+                                                            class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-gray-700 text-[9px] font-black text-gray-600 dark:text-gray-300">#{{ $hj->no_jurnal_tampil ?? $hj->jurnal }}</span>
                                                     </div>
                                                     <div
                                                         class="font-bold text-gray-900 dark:text-gray-100 text-sm mt-0.5">
@@ -2528,7 +2528,7 @@
                                             class="px-4 py-4 text-gray-800 dark:text-gray-200 font-medium whitespace-nowrap">
                                             {{ $hj->tgl->format('d-m-Y') }}</td>
                                         <td class="px-4 py-4 text-center text-gray-700 dark:text-gray-300 font-medium">
-                                            {{ $hj->jurnal }}</td>
+                                            {{ $hj->no_jurnal_tampil ?? $hj->jurnal }}</td>
                                         <td
                                             class="px-4 py-4 font-mono font-bold text-amber-600 dark:text-amber-500 whitespace-nowrap">
                                             {{ $hj->no_akun }}</td>
@@ -2620,9 +2620,9 @@
                                                 @php $jmlLampiran = $lampiranCounts[(int) $hj->jurnal] ?? 0; @endphp
 
                                                 <button type="button"
-                                                    wire:click="mountAction('lampiran', { jurnal: {{ $hj->jurnal }} })"
+                                                    wire:click="mountAction('lampiran', { jurnal: {{ $hj->jurnal }}, no: {{ $hj->no_jurnal_tampil ?? $hj->jurnal }} })"
                                                     class="relative p-1.5 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/40 rounded-md transition-colors"
-                                                    title="Lampiran (foto nota/bukti) untuk No. Jurnal {{ $hj->jurnal }}">
+                                                    title="Lampiran (foto nota/bukti) untuk No. Jurnal {{ $hj->no_jurnal_tampil ?? $hj->jurnal }}">
                                                     <svg class="w-4 h-4" fill="none" stroke="currentColor"
                                                         viewBox="0 0 24 24">
                                                         <path stroke-linecap="round" stroke-linejoin="round"

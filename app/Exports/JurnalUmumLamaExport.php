@@ -128,7 +128,7 @@ class JurnalUmumLamaExport extends DefaultValueBinder implements FromCollection,
         return [
             $row->nama_akun,
             $row->tgl ? ExcelDate::dateTimeToExcel($row->tgl) : null,
-            $row->jurnal,
+            \App\Support\NomorJurnalBulanan::tampil($row->jurnal), // no jurnal di program (Desember dst. = nomor bulanan)
             $row->no_akun,
             $noDokumen,
             $row->mm,

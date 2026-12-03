@@ -67,12 +67,20 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
 
         // Nomor baru 1,2,3,... mengikuti susunan berkelompok, bersambung sepanjang rentang export.
         // 1 jurnal (tgl + no asli) = 1 nomor baru; semua barisnya memakai nomor yang sama.
+        // Mulai 2026-12-01 nomor ini reset ke 1 tiap bulan; data lama tetap bersambung.
         $this->noBaru = [];
         $urut = 0;
+        $urutPerBulan = [];
         foreach ($rows as $r) {
             $key = $r->tgl?->format('Y-m-d').'|'.$r->jurnal;
             if (! isset($this->noBaru[$key])) {
-                $this->noBaru[$key] = ++$urut;
+                $periode = \App\Support\NomorJurnalBulanan::periodeDari($r->tgl);
+                if ($periode === null) {
+                    $this->noBaru[$key] = ++$urut;
+                } else {
+                    $urutPerBulan[$periode] = ($urutPerBulan[$periode] ?? 0) + 1;
+                    $this->noBaru[$key] = $urutPerBulan[$periode];
+                }
             }
         }
 
@@ -262,9 +270,9 @@ class JurnalUmumExport extends DefaultValueBinder implements FromCollection, Wit
             $row->nama_akun,                                                        // A
             $row->tgl ? ExcelDate::dateTimeToExcel($row->tgl) : null,               // B
             $this->berkelompok
-                ? ($this->noBaru[$row->tgl?->format('Y-m-d').'|'.$row->jurnal] ?? $row->jurnal)
-                : $row->jurnal,                                                     // C
-            $this->berkelompok ? $row->jurnal : '',                                 // D: no web (no jurnal asli)
+                ? ($this->noBaru[$row->tgl?->format('Y-m-d').'|'.$row->jurnal] ?? \App\Support\NomorJurnalBulanan::tampil($row->jurnal))
+                : \App\Support\NomorJurnalBulanan::tampil($row->jurnal),         // C
+            $this->berkelompok ? \App\Support\NomorJurnalBulanan::tampil($row->jurnal) : '', // D: no web (no jurnal di program)
             $row->no_akun,                                                          // E
             $noDokumen,                                                             // F
             $row->mm,                                                               // G
