@@ -96,7 +96,7 @@ $tampilkan = ($jumlahTrx > 0) || ($saldoAwal != 0) || ($saldoAkhir != 0) || $chi
                     {{ \Carbon\Carbon::parse($trx->tgl)->format('d/m/Y') }}
                 </td>
                 <td style="border: 1px solid #000000; text-align: right; color: #2d3e2d; vertical-align: middle;">
-                    {{ $trx->jurnal }}
+                    {{ \App\Support\NomorJurnalBulanan::tampil($trx->jurnal) }}
                 </td>
                 <td style="border: 1px solid #000000; color: #2d3e2d; vertical-align: middle;">
                     {{ $trx->nama ?? '—' }}

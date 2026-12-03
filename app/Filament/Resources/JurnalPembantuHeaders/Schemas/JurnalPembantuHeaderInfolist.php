@@ -23,7 +23,8 @@ class JurnalPembantuHeaderInfolist
                             ->label('No. Jurnal Pembantu'),
 
                         TextEntry::make('jurnal')
-                            ->label('No. Jurnal Umum'),
+                            ->label('No. Jurnal Umum')
+                            ->formatStateUsing(fn ($state, $record) => \App\Support\NomorJurnalBulanan::tampilHeader($state, $record->tgl_transaksi)),
 
                         TextEntry::make('tgl_transaksi')
                             ->label('Tgl. Transaksi')
