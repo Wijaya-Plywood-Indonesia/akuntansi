@@ -8,6 +8,7 @@ class Penjualan extends Model
 {
     //
     protected $fillable = [
+        'urutan',
         'no_nota',
         'tanggal',
         'nama_customer',
@@ -42,6 +43,7 @@ class Penjualan extends Model
     ];
 
     protected $casts = [
+        'urutan' => 'integer',
         'tanggal' => 'datetime',
         'sub_total' => 'decimal:2',
         'ppn_persen' => 'decimal:2',
