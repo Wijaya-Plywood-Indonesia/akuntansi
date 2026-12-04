@@ -16,76 +16,108 @@ class PenjualanInfolist
                 Section::make('Informasi Nota')
                     ->columns(2)
                     ->schema([
+                        TextEntry::make('tanggal')
+                            ->label('Tgl')
+                            ->formatStateUsing(fn ($state) => $state ? \Carbon\Carbon::parse($state)->locale('id')->translatedFormat('j M Y') : '-')
+                            ->weight(FontWeight::Bold),
+
                         TextEntry::make('no_nota')
-                            ->label('No Nota')
+                            ->label('No SJ')
                             ->weight(FontWeight::Bold)
                             ->copyable(),
 
-                        TextEntry::make('tanggal')
-                            ->label('Tanggal')
-                            ->dateTime('d M Y H:i'),
-
                         TextEntry::make('nama_customer')
-                            ->label('Customer'),
+                            ->label('Nama')
+                            ->weight(FontWeight::Bold),
+
+                        TextEntry::make('alamat')
+                            ->label('Alamat')
+                            ->placeholder('-')
+                            ->color('gray'),
 
                         TextEntry::make('is_member')
                             ->label('Status Pelanggan')
-                            ->formatStateUsing(fn(bool $state) => $state ? 'Dia Member' : 'Reguler'),
+                            ->formatStateUsing(fn (bool $state) => $state ? 'Dia Member' : 'Reguler')
+                            ->color('gray'),
+
                         TextEntry::make('keterangan')
                             ->placeholder('Tidak Ada Catatan')
-                            ->label('Keterangan Nota'),
-
+                            ->label('Keterangan Nota')
+                            ->color('gray'),
                     ]),
 
                 Section::make('Pembayaran')
                     ->columns(3)
                     ->schema([
-                        TextEntry::make('metode_pembayaran')
-                            ->label('Metode')
-                            ->badge()
-                            ->color(fn($state) => $state === 'TUNAI' ? 'success' : 'warning'),
+                        TextEntry::make('total')
+                            ->label('Total')
+                            ->money('IDR', locale: 'id_ID')
+                            ->weight(FontWeight::Bold),
 
-                        TextEntry::make('status_transaksi')
-                            ->label('STATUS'),
+                        TextEntry::make('bayar_transfer')
+                            ->label(fn ($record) => $record->rekeningPerusahaan?->namaAkun() ?: ('Bank ' . ($record->bank ?: '-')))
+                            ->state(function ($record) {
+                                if ((float) $record->bayar_transfer > 0) {
+                                    return (float) $record->bayar_transfer;
+                                }
 
+                                return $record->metode_pembayaran === 'TRANSFER' ? (float) $record->bayar : 0;
+                            })
+                            ->money('IDR', locale: 'id_ID')
+                            ->weight(FontWeight::Bold)
+                            ->visible(fn ($record) => (float) $record->bayar_transfer > 0 || $record->metode_pembayaran === 'TRANSFER'),
 
-                        TextEntry::make('bank')
-                            ->visible(fn($record) => $record->metode_pembayaran === 'TRANSFER'),
+                        TextEntry::make('bayar_tunai')
+                            ->label('Tunai')
+                            ->state(function ($record) {
+                                if ((float) $record->bayar_tunai > 0) {
+                                    return (float) $record->bayar_tunai;
+                                }
 
-                        TextEntry::make('no_rekening')
-                            ->label('No Rekening')
-                            ->visible(fn($record) => $record->metode_pembayaran === 'TRANSFER'),
+                                return $record->metode_pembayaran === 'TUNAI' ? (float) $record->bayar : 0;
+                            })
+                            ->money('IDR', locale: 'id_ID')
+                            ->weight(FontWeight::Bold)
+                            ->visible(fn ($record) => (float) $record->bayar_tunai > 0 || $record->metode_pembayaran === 'TUNAI'),
 
                         TextEntry::make('sub_total')
-                            ->label('Subtotal (DPP)')
+                            ->label('SubTotal')
                             ->money('IDR', locale: 'id_ID')
+                            ->weight(FontWeight::Bold)
                             ->placeholder('Rp 0'),
-
-                        TextEntry::make('ppn_nominal')
-                            ->label(fn($record) => 'PPN (' . ($record->ppn_persen > 0 ? (float)$record->ppn_persen : 11) . '%)')
-                            ->money('IDR', locale: 'id_ID')
-                            ->placeholder('Rp 0')
-                            ->visible(fn($record) => (float)$record->ppn_nominal > 0 || (float)$record->ppn_persen > 0),
 
                         TextEntry::make('ongkir')
                             ->label('Ongkir')
                             ->money('IDR', locale: 'id_ID')
+                            ->color('gray')
                             ->placeholder('Rp 0'),
 
-                        TextEntry::make('total')
+                        TextEntry::make('ppn_nominal')
+                            ->label('PPN')
                             ->money('IDR', locale: 'id_ID')
-                            ->weight(FontWeight::Bold),
+                            ->color('gray')
+                            ->placeholder('Rp 0'),
 
-                        TextEntry::make('bayar')
-                            ->money('IDR', locale: 'id_ID'),
+                        TextEntry::make('sisa')
+                            ->label('Sisa')
+                            ->state(fn ($record) => max(0, (float) $record->total - (float) $record->bayar))
+                            ->formatStateUsing(fn ($state) => (float) $state > 0 ? 'Rp ' . number_format((float) $state, 2, ',', '.') : 'Rp -')
+                            ->weight(FontWeight::Bold)
+                            ->color(fn ($state) => (float) $state > 0 ? 'danger' : 'success'),
 
-                        TextEntry::make('kembalian')
-                            ->money('IDR', locale: 'id_ID')
-                            ->color(fn($state) => $state < 0 ? 'danger' : 'success'),
+                        TextEntry::make('metode_pembayaran')
+                            ->label('Metode')
+                            ->badge()
+                            ->color(fn ($state) => $state === 'TUNAI' ? 'success' : 'warning'),
+
+                        TextEntry::make('status_transaksi')
+                            ->label('Status')
+                            ->color('gray'),
+
                         TextEntry::make('keterangan_pembayaran')
                             ->label('Keterangan Pembayaran')
                             ->placeholder('Tidak Ada Catatan')
-                        ,
+                            ->color('gray'),
                     ]),
 
                 Section::make('Pengiriman')
