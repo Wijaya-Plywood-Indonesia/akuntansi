@@ -103,7 +103,8 @@ class JurnalUmumLamaExport extends DefaultValueBinder implements FromCollection,
 
         $noDokumen = $row->no_dokumen;
         $nama = $row->nama;
-        $keterangan = $row->keterangan;
+        // Buang awalan bawaan ERP "Metode bayar ERP: ..."; hanya catatan yang diisi user.
+        $keterangan = \App\Support\KeteranganOtomatis::bersihkan($row->keterangan);
 
         if ($this->formatJurnal) {
             // MASUK/... -> No = Seri, Nama = supplier, Keterangan = lahan (bila ada)

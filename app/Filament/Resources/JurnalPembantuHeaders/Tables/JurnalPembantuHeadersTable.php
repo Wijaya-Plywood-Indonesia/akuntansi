@@ -72,7 +72,7 @@ class JurnalPembantuHeadersTable
                     // Kayu masuk: "Sanip | Seri 575" (tampilan saja; teks asli di tooltip)
                     ->formatStateUsing(fn ($state, $record) => \App\Support\JurnalMasukFormatter::ringkasKeterangan(
                         $record->no_dokumen, null, $record->keterangan
-                    ) ?? $state)
+                    ) ?? \App\Support\KeteranganOtomatis::bersihkan($state))
                     ->limit(55)
                     ->tooltip(fn ($record) => (strlen((string) $record->keterangan) > 55
                         || \App\Support\JurnalMasukFormatter::isMasuk($record->no_dokumen))

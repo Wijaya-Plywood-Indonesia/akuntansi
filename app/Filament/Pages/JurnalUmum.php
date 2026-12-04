@@ -545,7 +545,12 @@ class JurnalUmum extends Page implements HasActions, HasForms
                 $hj->setAttribute('no-dokumen', $produksi['no']);
                 $hj->setAttribute('nama', $produksi['nama']);
                 $hj->setAttribute('keterangan', $produksi['keterangan']);
+
+                return;
             }
+
+            // Buang awalan bawaan ERP "Metode bayar ERP: Transfer | ..." (tampilan saja).
+            $hj->setAttribute('keterangan', \App\Support\KeteranganOtomatis::bersihkan($hj->keterangan));
         });
 
         $totalsQuery = JurnalModel::query();
