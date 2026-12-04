@@ -102,7 +102,7 @@ $tampilkan = ($jumlahTrx > 0) || ($saldoAwal != 0) || ($saldoAkhir != 0) || $chi
                     {{ $trx->nama ?? '—' }}
                 </td>
                 <td style="border: 1px solid #000000; color: #555555; vertical-align: middle;">
-                    {{ $trx->keterangan ?? '—' }}
+                    {{ \App\Support\KeteranganOtomatis::bersihkan($trx->keterangan) ?: '—' }}
                 </td>
                 <td style="border: 1px solid #000000; text-align: right; color: #2d3e2d; vertical-align: middle;">
                     @if($trx->banyak !== null && (float)$trx->banyak > 0)

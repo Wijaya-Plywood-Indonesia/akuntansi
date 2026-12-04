@@ -196,8 +196,8 @@ $saldoAkhirM3  = $isPersediaan ? ($saldoAwalM3 + $totalM3)   : null;
             <td class="lgt-nama" title="{{ $row->trx->nama }}">
                 {{ $row->trx->nama ?? '—' }}
             </td>
-            <td class="lgt-ket" title="{{ $row->trx->keterangan }}">
-                {{ $row->trx->keterangan ?? '—' }}
+            <td class="lgt-ket" title="{{ \App\Support\KeteranganOtomatis::bersihkan($row->trx->keterangan) }}">
+                {{ \App\Support\KeteranganOtomatis::bersihkan($row->trx->keterangan) ?: '—' }}
             </td>
             <td class="lgt-qty r">
                 @if($row->trx->banyak !== null && (float)$row->trx->banyak > 0)

@@ -110,7 +110,9 @@ class JurnalPenjualanPelunasanService
      */
     private function catatanPelunasan(Penjualan $nota, bool $sertakanDp = false): array
     {
-        $catatan = trim((string) ($nota->keterangan_pembayaran ?? ''));
+        // Buang awalan bawaan ERP ("Metode bayar ERP: Transfer | ..."): yang masuk ke jurnal
+        // hanya catatan yang benar-benar diketik user.
+        $catatan = trim((string) \App\Support\KeteranganOtomatis::bersihkan($nota->keterangan_pembayaran ?? ''));
 
         if ($catatan === '') {
             return [];

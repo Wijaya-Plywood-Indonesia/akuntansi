@@ -90,7 +90,7 @@ class JurnalPembantuHeaderInfolist
                         ->label('Keterangan')
                         ->formatStateUsing(fn ($state, $record) => \App\Support\JurnalMasukFormatter::ringkasKeterangan(
                             $record->no_dokumen, null, $record->keterangan
-                        ) ?? $state)
+                        ) ?? \App\Support\KeteranganOtomatis::bersihkan($state))
                         ->columnSpanFull(),
 
                     TextEntry::make('catatan_internal')
