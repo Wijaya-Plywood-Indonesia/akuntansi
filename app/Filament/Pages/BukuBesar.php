@@ -303,12 +303,14 @@ class BukuBesar extends Page
         $start = Carbon::parse($this->filterBulan)->startOfMonth();
         $end   = Carbon::parse($this->filterBulan)->endOfMonth();
 
-        return JurnalUmum::where('no_akun', $kode)
-            ->whereBetween('tgl', [$start, $end])
-            ->orderBy('tgl', 'asc')
-            ->orderBy('jurnal', 'asc')
-            ->orderBy('id', 'asc')
-            ->get();
+        return \App\Support\TampilanJurnal::lengkapiLahan(
+            JurnalUmum::where('no_akun', $kode)
+                ->whereBetween('tgl', [$start, $end])
+                ->orderBy('tgl', 'asc')
+                ->orderBy('jurnal', 'asc')
+                ->orderBy('id', 'asc')
+                ->get()
+        );
     }
 
     // ── Saldo rekursif berdasarkan saldo_normal akun ─────────────────────────
