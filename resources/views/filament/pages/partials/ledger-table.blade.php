@@ -193,11 +193,12 @@ $saldoAkhirM3  = $isPersediaan ? ($saldoAwalM3 + $totalM3)   : null;
                 {{ \Carbon\Carbon::parse($row->trx->tgl)->format('d/m/Y') }}
             </td>
             <td class="lgt-jurnal r">{{ \App\Support\NomorJurnalBulanan::tampil($row->trx->jurnal) }}</td>
-            <td class="lgt-nama" title="{{ $row->trx->nama }}">
-                {{ $row->trx->nama ?? '—' }}
+            @php [$bbNama, $bbKet] = \App\Support\TampilanJurnal::namaKeterangan($row->trx); @endphp
+            <td class="lgt-nama" title="{{ $bbNama }}">
+                {{ $bbNama ?: '—' }}
             </td>
-            <td class="lgt-ket" title="{{ \App\Support\KeteranganOtomatis::bersihkan($row->trx->keterangan) }}">
-                {{ \App\Support\KeteranganOtomatis::bersihkan($row->trx->keterangan) ?: '—' }}
+            <td class="lgt-ket" title="{{ $bbKet }}">
+                {{ $bbKet ?: '—' }}
             </td>
             <td class="lgt-qty r">
                 @if($row->trx->banyak !== null && (float)$row->trx->banyak > 0)
