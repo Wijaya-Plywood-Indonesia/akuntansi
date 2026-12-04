@@ -26,7 +26,9 @@ class PenjualanExport implements FromCollection, WithHeadings, WithMapping, Shou
             ->when($this->tglDari, fn ($q) => $q->whereDate('tanggal', '>=', $this->tglDari))
             ->when($this->tglSampai, fn ($q) => $q->whereDate('tanggal', '<=', $this->tglSampai))
             ->with(['user', 'validator', 'details'])
-            ->orderBy('tanggal', 'desc')
+            ->orderByRaw('urutan IS NULL ASC')
+            ->orderBy('urutan', 'asc')
+            ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc')
             ->get();
 

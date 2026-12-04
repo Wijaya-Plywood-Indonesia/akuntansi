@@ -61,6 +61,12 @@ class PenjualansTable
                     ->color(fn ($state) => $state ? 'success' : 'gray') // Warna hijau jika ada validator, abu-abu jika belum
                     ->toggleable(),
 
+                TextColumn::make('created_at')
+                    ->label('Tgl & Jam Dibuat')
+                    ->formatStateUsing(fn ($state) => $state ? Carbon::parse($state)->locale('id')->translatedFormat('j M Y H:i') : null)
+                    ->sortable()
+                    ->toggleable(),
+
                 TextColumn::make('tanggal')
                     ->formatStateUsing(fn ($state) => $state ? Carbon::parse($state)->locale('id')->translatedFormat('j F Y') : null)
                     ->sortable(),
@@ -87,7 +93,8 @@ class PenjualansTable
                     ->sortable(),
             ])
 
-            ->defaultSort('no_nota', 'desc')
+            ->reorderable('urutan')
+            ->defaultSort('urutan', 'asc')
 
             ->recordActions([
                 ViewAction::make(),
