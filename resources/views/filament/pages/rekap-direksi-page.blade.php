@@ -6,6 +6,14 @@
     @endphp
 
     <div class="space-y-4">
+        {{-- Tanggal global (berlaku untuk semua tab) --}}
+        <div class="flex items-center justify-center gap-2">
+            <button type="button" wire:click="geserTanggal(-1)" class="rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-800" title="Hari sebelumnya">&larr;</button>
+            <input type="date" wire:model.live="tanggal" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-800 text-sm text-center font-medium">
+            <button type="button" wire:click="geserTanggal(1)" class="rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-800" title="Hari berikutnya">&rarr;</button>
+            <button type="button" wire:click="$set('tanggal', '{{ now()->format('Y-m-d') }}')" class="rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-800">Hari ini</button>
+        </div>
+
         {{-- Sheet Tabs Navigation (Excel-style multiple sheets) --}}
         <div class="overflow-x-auto border-b border-gray-200 dark:border-gray-700">
             <nav class="flex space-x-1 min-w-max" aria-label="Sheets">
@@ -30,7 +38,7 @@
 
         {{-- Active Sheet Content --}}
         <div class="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-sm">
-            @livewire($currentSheet['component'], [], key('rekap-direksi-sheet-' . $currentKey))
+            @livewire($currentSheet['component'], $currentKey === 'rekap-kas' ? ['tanggal' => $tanggal] : [], key('rekap-direksi-sheet-' . $currentKey))
         </div>
     </div>
 </x-filament-panels::page>

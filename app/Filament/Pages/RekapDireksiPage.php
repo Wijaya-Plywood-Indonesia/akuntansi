@@ -23,6 +23,22 @@ class RekapDireksiPage extends Page
     #[Url(as: 'sheet')]
     public string $activeSheet = 'rekap-kas';
 
+    /** Tanggal global: dipakai semua sheet, tidak reset saat pindah tab. */
+    #[Url(as: 'tanggal')]
+    public string $tanggal = '';
+
+    public function mount(): void
+    {
+        if ($this->tanggal === '' || strtotime($this->tanggal) === false) {
+            $this->tanggal = now()->format('Y-m-d');
+        }
+    }
+
+    public function geserTanggal(int $hari): void
+    {
+        $this->tanggal = \Carbon\Carbon::parse($this->tanggal)->addDays($hari)->format('Y-m-d');
+    }
+
     public function getMaxContentWidth(): Width|string|null
     {
         return Width::Full;
