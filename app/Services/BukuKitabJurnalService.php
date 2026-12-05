@@ -237,7 +237,14 @@ class BukuKitabJurnalService
                             }
                             unset($g);
                         }
-                        $grupFinal[] = $grupGenerik;
+
+                        foreach ($grupGenerik['items'] as $itemGenerikSatuan) {
+                            $grupFinal[] = [
+                                'no_akun' => $grupGenerik['no_akun'],
+                                'nama_akun' => $grupGenerik['nama_akun'],
+                                'items' => [$itemGenerikSatuan],
+                            ];
+                        }
                     }
 
                     $catatanBaris = trim((string) ($catatanPerVariabel[$baris->variabel_nilai] ?? ''));

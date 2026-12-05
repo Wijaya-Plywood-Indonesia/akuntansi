@@ -4,8 +4,10 @@ namespace App\Services\Penjualans;
 
 use App\Models\DetailPenjualan;
 use App\Models\JurnalPembantuHeader;
+use App\Models\JurnalUmum;
 use App\Models\Penjualan;
 use App\Services\JurnalPenjualanTriplekService;
+use App\Services\PostingJurnalPembantuService;
 use Illuminate\Support\Facades\DB;
 
 class SyncPenjualanService
@@ -91,22 +93,28 @@ class SyncPenjualanService
                 'keterangan_pembayaran' => $data['keterangan'] ?? $penjualan->keterangan_pembayaran,
             ]);
 
-            // Jika transaksi sudah pernah divalidasi dan memiliki Jurnal Pembantu yang masih DRAFT:
+            // Jika transaksi sudah pernah divalidasi dan memiliki Jurnal Pembantu (DRAFT maupun DIPOSTING):
             // Regenerate jurnal pembantu agar mencerminkan rincian barang, harga, dan total terbaru.
-            $headersDraft = JurnalPembantuHeader::where('no_dokumen', $penjualan->no_nota)
+            // Jika sebelumnya sudah DIPOSTING, hapus JurnalUmum lama lalu posting ulang otomatis.
+            $headers = JurnalPembantuHeader::where('no_dokumen', $penjualan->no_nota)
                 ->where('adalah_jurnal_balik', false)
                 ->where('modul_asal', 'penjualan_triplek')
-                ->where('status', JurnalPembantuHeader::STATUS_DRAFT)
+                ->whereIn('status', [JurnalPembantuHeader::STATUS_DRAFT, JurnalPembantuHeader::STATUS_DIPOSTING])
                 ->get();
 
-            if ($headersDraft->isNotEmpty()) {
+            if ($headers->isNotEmpty()) {
                 // Simpan nomor jurnal lama agar nomornya tidak melonjak/berubah
-                $nomorJurnalLama = (int) $headersDraft->first()->jurnal;
+                $nomorJurnalLama = (int) $headers->first()->jurnal;
+                $sudahDiposting = $headers->contains('status', JurnalPembantuHeader::STATUS_DIPOSTING);
 
-                // Hapus item dan header draft lama
-                foreach ($headersDraft as $h) {
+                // Hapus item dan header lama
+                foreach ($headers as $h) {
                     $h->items()->delete();
                     $h->delete();
+                }
+
+                if ($sudahDiposting && $nomorJurnalLama > 0) {
+                    JurnalUmum::where('jurnal', $nomorJurnalLama)->delete();
                 }
 
                 // Terbitkan ulang jurnal pembantu dengan nomor jurnal yang sama
@@ -115,6 +123,10 @@ class SyncPenjualanService
                 $penjualan->loadMissing(['details.barang.subAnakAkun', 'rekeningPerusahaan.subAnakAkun']);
 
                 app(JurnalPenjualanTriplekService::class)->buatJurnalPenjualan($penjualan, $effectiveUserId, $nomorJurnalLama);
+
+                if ($sudahDiposting && $nomorJurnalLama > 0) {
+                    app(PostingJurnalPembantuService::class)->postingByNomorJurnal($nomorJurnalLama, $effectiveUserId);
+                }
             }
         });
     }
