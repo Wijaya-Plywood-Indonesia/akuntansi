@@ -38,7 +38,7 @@
 
         {{-- Active Sheet Content --}}
         <div class="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-sm">
-            @livewire($currentSheet['component'], $currentKey === 'rekap-kas' ? ['tanggal' => $tanggal] : [], key('rekap-direksi-sheet-' . $currentKey))
+            @livewire($currentSheet['component'], in_array($currentKey, ['rekap-kas', 'rekap-penjualan']) ? ['tanggal' => $tanggal] : [], key('rekap-direksi-sheet-' . $currentKey))
         </div>
     </div>
 </x-filament-panels::page>

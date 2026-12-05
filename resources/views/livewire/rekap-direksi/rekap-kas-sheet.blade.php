@@ -4,6 +4,15 @@
 @endphp
 
 <div class="space-y-5">
+    <style>
+    /* Warna baris tabel Rekap Direksi (terang & gelap), tanpa bergantung pada utility Tailwind */
+    .rkd-odd, .rkd-even { color: #111827; }
+    .rkd-odd  > td { background-color: #ffffff; }
+    .rkd-even > td { background-color: #f9fafb; }
+    :is(.dark) .rkd-odd, :is(.dark) .rkd-even { color: #f3f4f6; }
+    :is(.dark) .rkd-odd  > td { background-color: transparent; }
+    :is(.dark) .rkd-even > td { background-color: rgba(255, 255, 255, 0.04); }
+</style>
     <div class="flex items-baseline justify-between gap-3">
         <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
             Rekap Kas &middot; {{ $hari }}, {{ $tgl->format('d-m-Y') }}
@@ -62,7 +71,7 @@
                 </thead>
                 <tbody class="text-gray-900 dark:text-gray-100">
                     @foreach ($hasil['rows'] as $r)
-                        <tr class="border-b border-gray-100 dark:border-gray-800 odd:bg-white even:bg-gray-50/60 dark:odd:bg-transparent dark:even:bg-gray-800/30">
+                        <tr class="{{ $loop->odd ? 'rkd-odd' : 'rkd-even' }} border-b border-gray-100 dark:border-gray-800">
                             <td class="px-4 py-2 break-words leading-snug">{{ $r['ket'] }}</td>
                             @foreach ($hasil['akun'] as $k => $a)
                                 @php $c = $r['kolom'][$k] ?? null; @endphp
