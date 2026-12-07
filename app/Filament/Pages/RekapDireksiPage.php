@@ -23,20 +23,66 @@ class RekapDireksiPage extends Page
     #[Url(as: 'sheet')]
     public string $activeSheet = 'rekap-kas';
 
-    /** Tanggal global: dipakai semua sheet, tidak reset saat pindah tab. */
-    #[Url(as: 'tanggal')]
-    public string $tanggal = '';
+    /** Rentang tanggal global: dipakai semua sheet, tidak reset saat pindah tab. */
+    #[Url(as: 'dari')]
+    public string $dari = '';
+
+    #[Url(as: 'sampai')]
+    public string $sampai = '';
 
     public function mount(): void
     {
-        if ($this->tanggal === '' || strtotime($this->tanggal) === false) {
-            $this->tanggal = now()->format('Y-m-d');
+        $hariIni = now()->format('Y-m-d');
+        if ($this->dari === '' || strtotime($this->dari) === false) {
+            $this->dari = $hariIni;
+        }
+        if ($this->sampai === '' || strtotime($this->sampai) === false) {
+            $this->sampai = $this->dari;
+        }
+        if ($this->sampai < $this->dari) {
+            $this->sampai = $this->dari;
         }
     }
 
-    public function geserTanggal(int $hari): void
+    public function updatedDari(): void
     {
-        $this->tanggal = \Carbon\Carbon::parse($this->tanggal)->addDays($hari)->format('Y-m-d');
+        if ($this->dari === '') {
+            $this->dari = now()->format('Y-m-d');
+        }
+        if ($this->sampai < $this->dari) {
+            $this->sampai = $this->dari;
+        }
+    }
+
+    public function updatedSampai(): void
+    {
+        if ($this->sampai === '') {
+            $this->sampai = $this->dari;
+        }
+        if ($this->sampai < $this->dari) {
+            $this->dari = $this->sampai;
+        }
+    }
+
+    /** Geser seluruh rentang maju/mundur sebanyak panjang rentangnya (1 hari kalau rentang 1 hari). */
+    public function geser(int $arah): void
+    {
+        $d = \Carbon\Carbon::parse($this->dari);
+        $e = \Carbon\Carbon::parse($this->sampai);
+        $hari = $d->diffInDays($e) + 1;
+        $this->dari = $d->addDays($arah * $hari)->format('Y-m-d');
+        $this->sampai = $e->addDays($arah * $hari)->format('Y-m-d');
+    }
+
+    public function setHariIni(): void
+    {
+        $this->dari = $this->sampai = now()->format('Y-m-d');
+    }
+
+    public function setBulanIni(): void
+    {
+        $this->dari = now()->startOfMonth()->format('Y-m-d');
+        $this->sampai = now()->format('Y-m-d');
     }
 
     public function getMaxContentWidth(): Width|string|null

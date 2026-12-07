@@ -8,17 +8,19 @@ use App\Models\SubAnakAkun;
 use Carbon\Carbon;
 
 /**
- * Rekap penjualan tervalidasi untuk SATU hari: daftar nota + ringkasan
- * uang yang diterima per kas/bank dan piutang (belum diterima).
+ * Rekap penjualan tervalidasi untuk satu rentang tanggal: daftar nota + ringkasan
+ * uang yang sudah diterima per kas/bank.
  *
- * - LUNAS   : uang masuk ke akun sesuai rekening / tunai (Kas Utama).
- *             Bayar campur dipisah: bayar_tunai -> Kas Utama, bayar_transfer -> akun rekening.
- * - PIUTANG : belum ada uang masuk, dihitung sebagai piutang.
- * - DIBATALKAN : tidak dihitung.
+ * Metode & Bank dibaca dari pembayaran yang BENAR-BENAR terjadi (bayar_tunai / bayar_transfer,
+ * termasuk hasil pelunasan), bukan dari metode saat nota dibuat:
+ *  - ada bayar_tunai    -> Kas Utama
+ *  - ada bayar_transfer -> akun jurnal rekening nota (mis. "Bank 99")
+ * Nota yang belum ada pembayarannya (piutang) dikosongkan Metode & Banknya.
+ * Nota DIBATALKAN tidak dihitung.
  */
 class RekapPenjualanHarianService
 {
-    public function hitungHari(Carbon $tgl): array
+    public function hitung(Carbon $start, Carbon $end): array
     {
         $akunPerRekening = RekeningPerusahaan::with('subAnakAkun')->get()
             ->mapWithKeys(fn ($r) => [trim((string) $r->no_rekening) => $r->namaAkun()])
@@ -28,8 +30,9 @@ class RekapPenjualanHarianService
         $notas = Penjualan::query()
             ->scopes(['aktif'])
             ->whereNotNull('validated_by')
-            ->whereDate('tanggal', $tgl->format('Y-m-d'))
-            ->with(['details', 'user', 'validator'])
+            ->whereDate('tanggal', '>=', $start->format('Y-m-d'))
+            ->whereDate('tanggal', '<=', $end->format('Y-m-d'))
+            ->with(['details'])
             ->orderBy('tanggal')
             ->orderBy('id')
             ->get();
@@ -37,54 +40,45 @@ class RekapPenjualanHarianService
         $diterima = [];
         $totalPenjualan = 0.0;
         $totalPiutang = 0.0;
+        $jumlahPiutang = 0;
         $baris = [];
 
         foreach ($notas as $p) {
             $total = (float) $p->total;
-            $status = strtoupper((string) $p->status_transaksi);
-            $rek = trim((string) $p->no_rekening);
-            $namaRek = $rek !== '' ? ($akunPerRekening[$rek] ?? ($p->bank ?: 'Bank')) : null;
-            $metode = strtoupper((string) $p->metode_pembayaran);
-            $campur = str_contains($metode, 'TUNAI') && str_contains($metode, 'TRANSFER');
-
             $totalPenjualan += $total;
 
-            // pembagian uang masuk per akun (hanya jika lunas)
-            $bagian = [];
-            if ($status === 'PIUTANG') {
-                $totalPiutang += $total;
-                $akunLabel = $campur ? $kasUtama.' + '.$namaRek : ($namaRek ?: $kasUtama);
-            } else {
-                if ($campur && $namaRek) {
-                    $t = max(0.0, (float) $p->bayar_tunai - (float) $p->kembalian);
-                    $bagian[$kasUtama] = $t;
-                    $bagian[$namaRek] = (float) $p->bayar_transfer;
-                    $akunLabel = $kasUtama.' + '.$namaRek;
-                } else {
-                    $akun = $namaRek ?: $kasUtama;
-                    $bagian[$akun] = $total;
-                    $akunLabel = $akun;
-                }
-                foreach ($bagian as $a => $n) {
-                    $diterima[$a] = ($diterima[$a] ?? 0) + $n;
-                }
+            $tunai = max(0.0, (float) $p->bayar_tunai - (float) $p->kembalian);
+            $transfer = (float) $p->bayar_transfer;
+
+            $rek = trim((string) $p->no_rekening);
+            $akunBank = $rek !== '' ? ($akunPerRekening[$rek] ?? ($p->bank ?: 'Bank')) : 'Bank';
+
+            $metode = [];
+            $bank = [];
+            if ($tunai > 0) {
+                $metode[] = 'TUNAI';
+                $bank[] = $kasUtama;
+                $diterima[$kasUtama] = ($diterima[$kasUtama] ?? 0) + $tunai;
+            }
+            if ($transfer > 0) {
+                $metode[] = 'TRANSFER';
+                $bank[] = $akunBank;
+                $diterima[$akunBank] = ($diterima[$akunBank] ?? 0) + $transfer;
+            }
+
+            if (strtoupper((string) $p->status_transaksi) === 'PIUTANG') {
+                $totalPiutang += max(0.0, $total - $tunai - $transfer);
+                $jumlahPiutang++;
             }
 
             $baris[] = [
                 'nota' => $p->no_nota,
-                'status' => $status ?: '-',
+                'tgl' => $p->tanggal?->format('Y-m-d'),
+                'status' => strtoupper((string) $p->status_transaksi) ?: '-',
                 'pelanggan' => $p->nama_customer,
-                'alamat' => $p->alamat,
-                'metode' => $p->metode_pembayaran,
-                'akun' => $akunLabel,
-                'rekening' => $p->no_rekening,
+                'metode' => implode(' & ', $metode),
+                'bank' => implode(' + ', $bank),
                 'total' => $total,
-                'kasir' => $p->user?->name,
-                'validator' => $p->validator?->name,
-                'kendaraan' => $p->kendaraan,
-                'plat' => $p->plat_kendaraan,
-                'sopir' => $p->nama_sopir,
-                'keterangan' => $p->keterangan,
                 'items' => $p->details->map(fn ($d) => [
                     'barang' => $d->nama_barang,
                     'qty' => (float) $d->qty,
@@ -95,13 +89,26 @@ class RekapPenjualanHarianService
             ];
         }
 
-        ksort($diterima);
+        // Kas Utama dulu, lalu bank urut nama
+        uksort($diterima, function ($a, $b) use ($kasUtama) {
+            if ($a === $kasUtama) {
+                return -1;
+            }
+            if ($b === $kasUtama) {
+                return 1;
+            }
+
+            return strcmp($a, $b);
+        });
 
         return [
             'baris' => $baris,
             'diterima' => $diterima,
-            'total_diterima' => array_sum($diterima),
+            'kas' => $diterima[$kasUtama] ?? 0.0,
+            'kas_nama' => $kasUtama,
+            'total_lunas' => array_sum($diterima),
             'total_piutang' => $totalPiutang,
+            'jumlah_piutang' => $jumlahPiutang,
             'total_penjualan' => $totalPenjualan,
         ];
     }

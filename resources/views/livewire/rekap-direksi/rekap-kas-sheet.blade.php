@@ -1,102 +1,190 @@
 @php
     $rp = fn ($v) => number_format($v, 0, ',', '.');
-    $hari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][$tgl->dayOfWeek];
+    $tglId = fn ($t) => \Carbon\Carbon::parse($t)->format('d-m-Y');
+    $hari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    $judulTgl = $start->equalTo($end)
+        ? $hari[$start->dayOfWeek].', '.$start->format('d-m-Y')
+        : $start->format('d-m-Y').' s/d '.$end->format('d-m-Y');
+    $akunTampil = $hasil['akun'];
+    $t = $hasil['total'];
+    $nA = count($akunTampil);
+    $pasang = true;       // selalu kolom Masuk & Keluar terpisah per kas/bank
+    $tabel = true;
+    // Lebar kolom dalam persen supaya berapa pun kas/bank yang dipilih tetap muat tanpa geser
+    // persen lebar per kolom angka (2 kolom per kas/bank) supaya selalu muat tanpa geser
+    $angkaW = $nA > 0 ? min(9, floor(72 / ($nA * 2) * 10) / 10) : 9;
+    $ketW = 100 - 5 - ($nA * 2 * $angkaW);
+    $fs = $nA > 5 ? 'text-[11px]' : ($nA > 3 ? 'text-xs' : 'text-sm');
 @endphp
 
-<div class="space-y-5">
+<div style="display:flex;flex-direction:column;gap:1.25rem;">
     <style>
-    /* Warna baris tabel Rekap Direksi (terang & gelap), tanpa bergantung pada utility Tailwind */
-    .rkd-odd, .rkd-even { color: #111827; }
-    .rkd-odd  > td { background-color: #ffffff; }
-    .rkd-even > td { background-color: #f9fafb; }
-    :is(.dark) .rkd-odd, :is(.dark) .rkd-even { color: #f3f4f6; }
-    :is(.dark) .rkd-odd  > td { background-color: transparent; }
-    :is(.dark) .rkd-even > td { background-color: rgba(255, 255, 255, 0.04); }
-</style>
-    <div class="flex items-baseline justify-between gap-3">
-        <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-            Rekap Kas &middot; {{ $hari }}, {{ $tgl->format('d-m-Y') }}
-        </h2>
-        <span class="text-xs text-gray-500">Uang masuk &amp; keluar hari ini, bukan saldo</span>
+        /* Warna baris & tampilan responsif Rekap Direksi (tanpa bergantung pada utility Tailwind) */
+        .rkd-odd, .rkd-even { color: #111827; }
+        .rkd-odd  > td { background-color: #ffffff; }
+        .rkd-even > td { background-color: #f9fafb; }
+        :is(.dark) .rkd-odd, :is(.dark) .rkd-even { color: #f3f4f6; }
+        :is(.dark) .rkd-odd  > td { background-color: transparent; }
+        :is(.dark) .rkd-even > td { background-color: rgba(255, 255, 255, 0.04); }
+        .rkd-mobile { display: none; }
+        .rkd-mobile.rkd-always { display: block; }
+        @media (max-width: 767px) {
+            .rkd-desktop { display: none; }
+            .rkd-mobile { display: block; }
+        }
+        .rkd-item { border-bottom: 1px solid #e5e7eb; padding: 0.6rem 0.25rem; }
+        :is(.dark) .rkd-item { border-bottom-color: #374151; }
+    </style>
+
+    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Rekap Kas &middot; {{ $judulTgl }}</h2>
+        <span class="text-xs text-gray-500">Angka besar = sisa kas pada akhir rentang</span>
     </div>
 
-    @if (empty($hasil['akun']))
+    {{-- Pilihan kas/bank (default: yang ada transaksi pada rentang) --}}
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
+        @foreach ($hasil['daftar'] as $kode => $nama)
+            @php $on = in_array($kode, $hasil['terpilih'], true); @endphp
+            <button type="button" wire:click="toggleAkun('{{ $kode }}')"
+                style="display:inline-flex;align-items:center;gap:0.4rem;padding:0.3rem 0.8rem;" class="rounded-full border text-xs font-medium {{ $on ? 'border-primary-500 bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'border-gray-300 text-gray-500 dark:border-gray-600 dark:text-gray-400' }}">
+                <span>{{ $on ? '✓' : '+' }}</span>{{ $nama }}
+            </button>
+        @endforeach
+        @if ($manual)
+            <button type="button" wire:click="resetAkun" class="text-xs font-medium text-primary-600 hover:underline dark:text-primary-400">Otomatis</button>
+        @endif
+    </div>
+
+    @if (empty($akunTampil))
         <div class="rounded-xl border border-dashed border-gray-300 dark:border-gray-600 p-8 text-center text-sm text-gray-500">
-            Tidak ada transaksi kas/bank pada tanggal ini.
+            Tidak ada transaksi kas/bank pada rentang ini. Pilih kas/bank di atas untuk melihat saldonya.
         </div>
     @else
-        {{-- Ringkasan: angka besar = BERSIH (masuk dikurangi keluar) --}}
-        <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
-            @php $bersihTotal = $hasil['total_masuk'] - $hasil['total_keluar']; @endphp
+        {{-- Ringkasan: angka besar = sisa kas --}}
+        <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); align-items: start;">
             <div class="rounded-xl bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 p-4">
-                <div class="text-[11px] font-semibold uppercase tracking-wide text-green-700 dark:text-green-400">Total bersih</div>
-                <div class="mt-1 text-2xl font-bold tabular-nums {{ $bersihTotal < 0 ? 'text-red-700 dark:text-red-400' : 'text-green-700 dark:text-green-400' }}">Rp {{ $rp($bersihTotal) }}</div>
-                <div class="mt-2 flex justify-between text-xs text-gray-600 dark:text-gray-400"><span>Masuk</span><span class="tabular-nums">Rp {{ $rp($hasil['total_masuk']) }}</span></div>
-                <div class="mt-0.5 flex justify-between text-xs text-gray-600 dark:text-gray-400"><span>Keluar</span><span class="tabular-nums">Rp {{ $rp($hasil['total_keluar']) }}</span></div>
+                <div class="text-[11px] font-semibold uppercase tracking-wide text-green-700 dark:text-green-400">Total sisa kas</div>
+                <div class="mt-1 text-xl font-bold tabular-nums {{ $t['sisa'] < 0 ? 'text-red-700 dark:text-red-400' : 'text-green-700 dark:text-green-400' }}">Rp {{ $rp($t['sisa']) }}</div>
+                <div class="mt-2 space-y-0.5 text-xs text-gray-600 dark:text-gray-400">
+                    <div class="flex justify-between"><span>Saldo awal</span><span class="tabular-nums">Rp {{ $rp($t['awal']) }}</span></div>
+                    <div class="flex justify-between"><span>Masuk</span><span class="tabular-nums">Rp {{ $rp($t['masuk']) }}</span></div>
+                    <div class="flex justify-between"><span>Keluar</span><span class="tabular-nums">Rp {{ $rp($t['keluar']) }}</span></div>
+                </div>
             </div>
-            @foreach ($hasil['akun'] as $a)
-                @php $bersih = $a['masuk'] - $a['keluar']; @endphp
+            @foreach ($akunTampil as $a)
                 <div class="rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-4">
                     <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{{ $a['nama'] }}</div>
-                    <div class="mt-1 text-2xl font-bold tabular-nums {{ $bersih < 0 ? 'text-red-700 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">Rp {{ $rp($bersih) }}</div>
-                    <div class="mt-2 flex justify-between text-xs text-gray-600 dark:text-gray-400"><span>Masuk</span><span class="tabular-nums">Rp {{ $rp($a['masuk']) }}</span></div>
-                    <div class="mt-0.5 flex justify-between text-xs text-gray-600 dark:text-gray-400"><span>Keluar</span><span class="tabular-nums">Rp {{ $rp($a['keluar']) }}</span></div>
+                    <div class="mt-1 text-xl font-bold tabular-nums {{ $a['sisa'] < 0 ? 'text-red-700 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">Rp {{ $rp($a['sisa']) }}</div>
+                    <div class="mt-2 space-y-0.5 text-xs text-gray-600 dark:text-gray-400">
+                        <div class="flex justify-between"><span>Saldo awal</span><span class="tabular-nums">Rp {{ $rp($a['awal']) }}</span></div>
+                        <div class="flex justify-between"><span>Masuk</span><span class="tabular-nums">Rp {{ $rp($a['masuk']) }}</span></div>
+                        <div class="flex justify-between"><span>Keluar</span><span class="tabular-nums">Rp {{ $rp($a['keluar']) }}</span></div>
+                        @if (abs($a['pindah']) > 0.5)
+                            <div class="flex justify-between"><span>Pindah kas/bank</span><span class="tabular-nums">{{ $a['pindah'] > 0 ? '+' : '-' }}Rp {{ $rp(abs($a['pindah'])) }}</span></div>
+                        @endif
+                    </div>
                 </div>
             @endforeach
         </div>
 
-        {{-- Rincian transaksi --}}
-        <div class="rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
-            <table class="w-full table-fixed text-sm border-collapse">
+        @if (abs($t['pindah']) > 0.5)
+            <p class="text-xs text-gray-500">Selisih total karena perpindahan antar kas/bank dihitung terpisah.</p>
+        @endif
+
+        {{-- Rincian transaksi: desktop (kolom kas/bank berjajar) --}}
+        @if ($tabel)
+        <div class="rkd-desktop rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+            <table class="w-full table-fixed {{ $fs }} border-collapse">
                 <colgroup>
-                    <col>
-                    @foreach ($hasil['akun'] as $a)
-                        <col style="width: 7.5rem;">
-                        <col style="width: 7.5rem;">
-                    @endforeach
+                    @if ($pasang)
+                        <col style="width: 5%">
+                        <col style="width: {{ $ketW }}%">
+                        @foreach ($akunTampil as $a)<col style="width: {{ $angkaW }}%"><col style="width: {{ $angkaW }}%">@endforeach
+                    @else
+                        <col style="width: 5%">
+                        <col style="width: {{ $ketW }}%">
+                        @foreach ($akunTampil as $a)<col style="width: {{ $akunW }}%">@endforeach
+                    @endif
                 </colgroup>
                 <thead class="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200">
                     <tr>
-                        <th rowspan="2" class="px-4 py-2 text-left align-middle text-xs font-semibold uppercase tracking-wide border-b border-gray-200 dark:border-gray-700">Keterangan</th>
-                        @foreach ($hasil['akun'] as $a)
-                            <th colspan="2" class="px-2 py-2 text-center text-xs font-semibold uppercase tracking-wide border-b border-l border-gray-200 dark:border-gray-700">{{ $a['nama'] }}</th>
+                        <th @if ($pasang) rowspan="2" @endif class="px-3 py-2 text-left align-middle text-xs font-semibold uppercase tracking-wide border-b border-gray-200 dark:border-gray-700">Tgl</th>
+                        <th @if ($pasang) rowspan="2" @endif class="px-3 py-2 text-left align-middle text-xs font-semibold uppercase tracking-wide border-b border-gray-200 dark:border-gray-700">Keterangan</th>
+                        @foreach ($akunTampil as $a)
+                            <th @if ($pasang) colspan="2" @endif class="px-1 py-2 text-center text-[11px] font-semibold uppercase tracking-wide border-b border-l border-gray-200 dark:border-gray-700">{{ $a['nama'] }}</th>
                         @endforeach
                     </tr>
-                    <tr class="text-[11px] uppercase">
-                        @foreach ($hasil['akun'] as $a)
-                            <th class="px-3 py-1.5 text-right font-semibold border-b border-l border-gray-200 dark:border-gray-700 text-green-700 dark:text-green-400">Masuk</th>
-                            <th class="px-3 py-1.5 text-right font-semibold border-b border-gray-200 dark:border-gray-700 text-red-700 dark:text-red-400">Keluar</th>
-                        @endforeach
-                    </tr>
-                </thead>
-                <tbody class="text-gray-900 dark:text-gray-100">
-                    @foreach ($hasil['rows'] as $r)
-                        <tr class="{{ $loop->odd ? 'rkd-odd' : 'rkd-even' }} border-b border-gray-100 dark:border-gray-800">
-                            <td class="px-4 py-2 break-words leading-snug">{{ $r['ket'] }}</td>
-                            @foreach ($hasil['akun'] as $k => $a)
-                                @php $c = $r['kolom'][$k] ?? null; @endphp
-                                <td class="px-3 py-2 text-right tabular-nums whitespace-nowrap border-l border-gray-100 dark:border-gray-800 font-medium text-green-700 dark:text-green-400">{{ $c && $c['masuk'] ? $rp($c['masuk']) : '' }}</td>
-                                <td class="px-3 py-2 text-right tabular-nums whitespace-nowrap font-medium text-red-700 dark:text-red-400">{{ $c && $c['keluar'] ? $rp($c['keluar']) : '' }}</td>
+                    @if ($pasang)
+                        <tr class="text-[11px] uppercase">
+                            @foreach ($akunTampil as $a)
+                                <th class="px-1.5 py-1.5 text-right font-semibold border-b border-l border-gray-200 dark:border-gray-700 text-green-700 dark:text-green-400">Masuk</th>
+                                <th class="px-1.5 py-1.5 text-right font-semibold border-b border-gray-200 dark:border-gray-700 text-red-700 dark:text-red-400">Keluar</th>
                             @endforeach
                         </tr>
-                    @endforeach
+                    @endif
+                </thead>
+                <tbody>
+                    @forelse ($hasil['rows'] as $r)
+                        <tr class="{{ $loop->odd ? 'rkd-odd' : 'rkd-even' }}">
+                            <td class="px-3 py-2 text-xs whitespace-nowrap border-b border-gray-100 dark:border-gray-800">{{ \Carbon\Carbon::parse($r['tgl'])->format('d-m-y') }}</td>
+                            <td class="px-3 py-2 break-words leading-snug border-b border-gray-100 dark:border-gray-800">{{ $r['ket'] }}</td>
+                            @foreach ($akunTampil as $k => $a)
+                                @php $c = $r['kolom'][$k] ?? null; @endphp
+                                @if ($pasang)
+                                    <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap border-b border-l border-gray-100 dark:border-gray-800 font-medium text-green-700 dark:text-green-400">{{ $c && $c['masuk'] ? $rp($c['masuk']) : '' }}</td>
+                                    <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap border-b border-gray-100 dark:border-gray-800 font-medium text-red-700 dark:text-red-400">{{ $c && $c['keluar'] ? $rp($c['keluar']) : '' }}</td>
+                                @else
+                                    <td class="px-2 py-2 text-right tabular-nums whitespace-nowrap border-b border-l border-gray-100 dark:border-gray-800 font-medium">
+                                        @if ($c && $c['masuk'])<div class="text-green-700 dark:text-green-400">{{ $rp($c['masuk']) }}</div>@endif
+                                        @if ($c && $c['keluar'])<div class="text-red-700 dark:text-red-400">-{{ $rp($c['keluar']) }}</div>@endif
+                                    </td>
+                                @endif
+                            @endforeach
+                        </tr>
+                    @empty
+                        <tr><td colspan="{{ 2 + ($pasang ? $nA * 2 : $nA) }}" class="px-3 py-6 text-center text-gray-500">Tidak ada transaksi pada kas/bank terpilih.</td></tr>
+                    @endforelse
                 </tbody>
                 <tfoot class="bg-gray-100 dark:bg-gray-800 font-bold text-gray-900 dark:text-white">
                     <tr>
-                        <td class="px-4 py-2.5 border-t-2 border-gray-300 dark:border-gray-600">TOTAL</td>
-                        @foreach ($hasil['akun'] as $a)
-                            <td class="px-3 py-2.5 text-right tabular-nums whitespace-nowrap border-t-2 border-l border-gray-300 dark:border-gray-600">{{ $a['masuk'] ? $rp($a['masuk']) : '-' }}</td>
-                            <td class="px-3 py-2.5 text-right tabular-nums whitespace-nowrap border-t-2 border-gray-300 dark:border-gray-600">{{ $a['keluar'] ? $rp($a['keluar']) : '-' }}</td>
+                        <td colspan="2" class="px-3 py-2.5 border-t-2 border-gray-300 dark:border-gray-600">TOTAL</td>
+                        @foreach ($akunTampil as $a)
+                            @if ($pasang)
+                                <td class="px-1.5 py-2.5 text-right tabular-nums whitespace-nowrap border-t-2 border-l border-gray-300 dark:border-gray-600">{{ $a['masuk'] ? $rp($a['masuk']) : '-' }}</td>
+                                <td class="px-1.5 py-2.5 text-right tabular-nums whitespace-nowrap border-t-2 border-gray-300 dark:border-gray-600">{{ $a['keluar'] ? $rp($a['keluar']) : '-' }}</td>
+                            @else
+                                <td class="px-2 py-2.5 text-right tabular-nums whitespace-nowrap border-t-2 border-l border-gray-300 dark:border-gray-600">
+                                    <div class="text-green-700 dark:text-green-400">{{ $a['masuk'] ? $rp($a['masuk']) : '-' }}</div>
+                                    <div class="text-red-700 dark:text-red-400">{{ $a['keluar'] ? '-'.$rp($a['keluar']) : '-' }}</div>
+                                </td>
+                            @endif
                         @endforeach
                     </tr>
                 </tfoot>
             </table>
         </div>
-
-        @if ($hasil['mutasi_internal'] > 0)
-            <p class="text-xs text-gray-500">
-                Tidak termasuk perpindahan antar kas/bank (tarik tunai, setor): Rp {{ $rp($hasil['mutasi_internal']) }}.
-            </p>
         @endif
+
+        {{-- Rincian transaksi: HP (satu kartu per transaksi) --}}
+        <div class="rkd-mobile {{ $tabel ? '' : 'rkd-always' }} rounded-xl border border-gray-200 dark:border-gray-700 px-3">
+            @forelse ($hasil['rows'] as $r)
+                <div class="rkd-item">
+                    <div class="text-[11px] text-gray-500">{{ $tglId($r['tgl']) }}</div>
+                    <div class="text-sm leading-snug text-gray-900 dark:text-gray-100 break-words">{{ $r['ket'] }}</div>
+                    <div class="mt-1 space-y-0.5">
+                        @foreach ($r['kolom'] as $k => $c)
+                            @if ($c['masuk'])
+                                <div class="flex justify-between text-xs"><span class="text-gray-600 dark:text-gray-400">{{ $akunTampil[$k]['nama'] }} &middot; masuk</span><span class="tabular-nums font-semibold text-green-700 dark:text-green-400">{{ $rp($c['masuk']) }}</span></div>
+                            @endif
+                            @if ($c['keluar'])
+                                <div class="flex justify-between text-xs"><span class="text-gray-600 dark:text-gray-400">{{ $akunTampil[$k]['nama'] }} &middot; keluar</span><span class="tabular-nums font-semibold text-red-700 dark:text-red-400">{{ $rp($c['keluar']) }}</span></div>
+                            @endif
+                        @endforeach
+                    </div>
+                </div>
+            @empty
+                <div class="py-6 text-center text-sm text-gray-500">Tidak ada transaksi pada kas/bank terpilih.</div>
+            @endforelse
+        </div>
     @endif
 </div>

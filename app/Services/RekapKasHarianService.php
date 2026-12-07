@@ -7,31 +7,35 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Rekap kas HARIAN: untuk satu tanggal, uang yang masuk/keluar di tiap kas/bank
- * beserta keterangannya (keterangan memakai logika yang sama dengan menu Arus Kas).
+ * Rekap kas untuk satu rentang tanggal (bisa 1 hari): saldo awal, masuk, keluar,
+ * dan sisa kas tiap kas/bank, plus rincian transaksi (keterangan sama dengan menu Arus Kas).
  *
- * Jurnal yang semua barisnya akun kas/bank (tarik tunai, setor, pindah bank)
- * tidak dihitung sebagai masuk/keluar; nilainya dipisah di 'mutasi_internal'.
+ * Perpindahan antar kas/bank (jurnal yang semua barisnya akun 1101.x: tarik tunai,
+ * setor, pindah bank) tidak dihitung sebagai masuk/keluar, tetapi dipisah sebagai
+ * 'pindah' supaya  saldo awal + masuk - keluar + pindah = sisa.
  */
 class RekapKasHarianService
 {
     /**
-     * @return array{akun: array<string,array>, rows: array, total_masuk: float, total_keluar: float, mutasi_internal: float}
+     * @param  string[]|null  $pilih  kode akun yang ditampilkan; null = otomatis (yang ada pergerakan)
+     * @return array{
+     *   daftar: array<string,string>, otomatis: string[], terpilih: string[],
+     *   akun: array<string,array>, rows: array, total: array
+     * }
      */
-    public function hitungHari(Carbon $tgl): array
+    public function hitung(Carbon $start, Carbon $end, ?array $pilih = null): array
     {
         $arus = app(ArusKasPerAkunService::class);
-        $namaAkun = $arus->getDaftarAkunKas();
-        $kode = array_keys($namaAkun);
-        $tglStr = $tgl->format('Y-m-d');
+        $daftar = $arus->getDaftarAkunKas();
+        $semua = array_keys($daftar);
 
-        $hasil = $arus->hitung($tgl->copy()->startOfDay(), $tgl->copy()->startOfDay(), $kode);
+        $hasil = $arus->hitung($start->copy()->startOfDay(), $end->copy()->startOfDay(), $semua);
 
-        // Jurnal yang hanya menyentuh akun kas/bank (pindah antar kas/bank)
+        // Jurnal yang hanya menyentuh akun kas/bank (perpindahan antar kas/bank)
         $internal = JurnalUmum::query()
             ->from('jurnal_umums as j')
-            ->whereDate('j.tgl', $tglStr)
-            ->whereIn('j.no_akun', $kode)
+            ->whereBetween('j.tgl', [$start->format('Y-m-d'), $end->format('Y-m-d')])
+            ->whereIn('j.no_akun', $semua)
             ->whereNotExists(function ($q) {
                 $q->select(DB::raw(1))->from('jurnal_umums as x')
                     ->whereColumn('x.jurnal', 'j.jurnal')
@@ -39,47 +43,85 @@ class RekapKasHarianService
             })
             ->pluck('j.jurnal')
             ->unique()
+            ->map(fn ($j) => (string) $j)
+            ->flip()
             ->all();
-        $internal = array_flip(array_map('strval', $internal));
 
-        $akun = [];
-        $rows = [];
-        $mutasi = 0.0;
-
+        // Masuk/keluar operasional per akun (tanpa perpindahan antar kas)
+        $ops = [];
+        foreach ($semua as $k) {
+            $ops[$k] = ['masuk' => 0.0, 'keluar' => 0.0];
+        }
+        $rowsSemua = [];
         foreach ($hasil['baris'] as $b) {
-            $isInternal = isset($internal[(string) $b['jurnal']]);
-            $kolomBaris = [];
-            foreach ($kode as $k) {
+            if (isset($internal[(string) $b['jurnal']])) {
+                continue;
+            }
+            $kolom = [];
+            foreach ($semua as $k) {
                 $d = (float) ($b['kolom'][$k]['debit'] ?? 0);
                 $c = (float) ($b['kolom'][$k]['kredit'] ?? 0);
                 if ($d == 0 && $c == 0) {
                     continue;
                 }
-                if ($isInternal) {
-                    $mutasi += $d; // sisi debit = nilai yang dipindahkan
-                    continue;
-                }
-                $akun[$k] ??= [
-                    'kode' => $k, 'nama' => $namaAkun[$k],
-                    'masuk' => 0.0, 'keluar' => 0.0,
-                ];
-                $akun[$k]['masuk'] += $d;
-                $akun[$k]['keluar'] += $c;
-                $kolomBaris[$k] = ['masuk' => $d, 'keluar' => $c];
+                $kolom[$k] = ['masuk' => $d, 'keluar' => $c];
+                $ops[$k]['masuk'] += $d;
+                $ops[$k]['keluar'] += $c;
             }
-            if ($kolomBaris) {
-                $rows[] = ['jurnal' => $b['jurnal'], 'ket' => $b['deskripsi'], 'kolom' => $kolomBaris];
+            if ($kolom) {
+                $rowsSemua[] = ['jurnal' => $b['jurnal'], 'tgl' => $b['tgl'], 'ket' => $b['deskripsi'], 'kolom' => $kolom];
             }
         }
 
-        ksort($akun);
+        $akun = [];
+        $otomatis = [];
+        foreach ($semua as $k) {
+            $gerak = ($hasil['total_masuk'][$k] ?? 0) != 0 || ($hasil['total_keluar'][$k] ?? 0) != 0;
+            $netTotal = ($hasil['total_masuk'][$k] ?? 0) - ($hasil['total_keluar'][$k] ?? 0);
+            $akun[$k] = [
+                'kode' => $k,
+                'nama' => $daftar[$k],
+                'awal' => (float) ($hasil['saldo_awal'][$k] ?? 0),
+                'masuk' => $ops[$k]['masuk'],
+                'keluar' => $ops[$k]['keluar'],
+                'pindah' => $netTotal - ($ops[$k]['masuk'] - $ops[$k]['keluar']),
+                'sisa' => (float) ($hasil['saldo_akhir'][$k] ?? 0),
+                'gerak' => $gerak,
+            ];
+            if ($gerak) {
+                $otomatis[] = $k;
+            }
+        }
+
+        $terpilih = $pilih === null
+            ? $otomatis
+            : array_values(array_intersect($semua, $pilih));
+
+        $akunTampil = array_intersect_key($akun, array_flip($terpilih));
+
+        $rows = [];
+        foreach ($rowsSemua as $r) {
+            $kolom = array_intersect_key($r['kolom'], array_flip($terpilih));
+            if ($kolom) {
+                $r['kolom'] = $kolom;
+                $rows[] = $r;
+            }
+        }
+
+        $total = ['awal' => 0.0, 'masuk' => 0.0, 'keluar' => 0.0, 'pindah' => 0.0, 'sisa' => 0.0];
+        foreach ($akunTampil as $a) {
+            foreach (array_keys($total) as $f) {
+                $total[$f] += $a[$f];
+            }
+        }
 
         return [
-            'akun' => $akun,
+            'daftar' => $daftar,
+            'otomatis' => $otomatis,
+            'terpilih' => $terpilih,
+            'akun' => $akunTampil,
             'rows' => $rows,
-            'total_masuk' => array_sum(array_column($akun, 'masuk')),
-            'total_keluar' => array_sum(array_column($akun, 'keluar')),
-            'mutasi_internal' => $mutasi,
+            'total' => $total,
         ];
     }
 }

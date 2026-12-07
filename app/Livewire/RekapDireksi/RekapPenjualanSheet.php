@@ -9,21 +9,32 @@ use Livewire\Component;
 
 class RekapPenjualanSheet extends Component
 {
-    /** Diisi dari tanggal global di halaman Rekap Direksi. */
+    /** Diisi dari rentang tanggal global di halaman Rekap Direksi. */
     #[Reactive]
-    public string $tanggal = '';
+    public string $dari = '';
+
+    #[Reactive]
+    public string $sampai = '';
 
     public function render()
     {
         try {
-            $tgl = Carbon::parse($this->tanggal ?: now()->format('Y-m-d'))->startOfDay();
+            $start = Carbon::parse($this->dari ?: now()->format('Y-m-d'))->startOfDay();
+            $end = Carbon::parse($this->sampai ?: $this->dari ?: now()->format('Y-m-d'))->startOfDay();
         } catch (\Throwable) {
-            $tgl = now()->startOfDay();
+            $start = $end = now()->startOfDay();
+        }
+        if ($end->lt($start)) {
+            [$start, $end] = [$end, $start];
+        }
+        if ($start->diffInDays($end) > 92) {
+            $start = $end->copy()->subDays(92);
         }
 
         return view('livewire.rekap-direksi.rekap-penjualan-sheet', [
-            'tgl' => $tgl,
-            'hasil' => app(RekapPenjualanHarianService::class)->hitungHari($tgl),
+            'start' => $start,
+            'end' => $end,
+            'hasil' => app(RekapPenjualanHarianService::class)->hitung($start, $end),
         ]);
     }
 }

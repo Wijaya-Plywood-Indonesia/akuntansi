@@ -1,40 +1,66 @@
 @php
     $rp = fn ($v) => number_format($v, 0, ',', '.');
-    $hari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][$tgl->dayOfWeek];
-    $warnaStatus = [
-        'LUNAS' => 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300',
-        'PIUTANG' => 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
-    ];
+    $hari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    $judulTgl = $start->equalTo($end)
+        ? $hari[$start->dayOfWeek].', '.$start->format('d-m-Y')
+        : $start->format('d-m-Y').' s/d '.$end->format('d-m-Y');
+    $kolom = ['Tgl', 'No. SJ / Nota', 'Status', 'Pelanggan', 'Metode', 'Bank', 'Nama Barang', 'Qty', 'Satuan', 'Harga Jual', 'Subtotal', 'Total Nota'];
+    $kanan = [7, 9, 10, 11];
+    $lebar = [5.5, 8.5, 6.5, 13, 8.5, 10, 17, 4, 5, 7.5, 7.5, 7];
+    $td = 'px-1.5 py-1 border-b border-gray-100 dark:border-gray-800 break-words';
+    $pillClass = fn ($s) => $s === 'LUNAS'
+        ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300'
+        : ($s === 'PIUTANG' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-gray-100 text-gray-700');
+    $isi = fn ($v) => filled($v) ? $v : '';
 @endphp
 
-<div class="space-y-5">
+<div style="display:flex;flex-direction:column;gap:1.25rem;">
     <style>
-    /* Warna baris tabel Rekap Direksi (terang & gelap), tanpa bergantung pada utility Tailwind */
-    .rkd-odd, .rkd-even { color: #111827; }
-    .rkd-odd  > td { background-color: #ffffff; }
-    .rkd-even > td { background-color: #f9fafb; }
-    :is(.dark) .rkd-odd, :is(.dark) .rkd-even { color: #f3f4f6; }
-    :is(.dark) .rkd-odd  > td { background-color: transparent; }
-    :is(.dark) .rkd-even > td { background-color: rgba(255, 255, 255, 0.04); }
-</style>
-    <div class="flex items-baseline justify-between gap-3">
-        <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-            Rekap Penjualan &middot; {{ $hari }}, {{ $tgl->format('d-m-Y') }}
-        </h2>
+        /* Warna baris & tampilan responsif Rekap Direksi (tanpa bergantung pada utility Tailwind) */
+        .rkd-odd, .rkd-even { color: #111827; }
+        .rkd-odd  > td { background-color: #ffffff; }
+        .rkd-even > td { background-color: #f9fafb; }
+        :is(.dark) .rkd-odd, :is(.dark) .rkd-even { color: #f3f4f6; }
+        :is(.dark) .rkd-odd  > td { background-color: transparent; }
+        :is(.dark) .rkd-even > td { background-color: rgba(255, 255, 255, 0.04); }
+        .rkd-mobile { display: none; }
+        .rkd-mobile.rkd-always { display: block; }
+        @media (max-width: 767px) {
+            .rkd-desktop { display: none; }
+            .rkd-mobile { display: block; }
+        }
+        .rkd-item { border-bottom: 1px solid #e5e7eb; padding: 0.6rem 0.25rem; }
+        :is(.dark) .rkd-item { border-bottom-color: #374151; }
+    </style>
+
+    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Rekap Penjualan &middot; {{ $judulTgl }}</h2>
         <span class="text-xs text-gray-500">Nota tervalidasi, tidak termasuk yang dibatalkan</span>
     </div>
 
     @if (empty($hasil['baris']))
         <div class="rounded-xl border border-dashed border-gray-300 dark:border-gray-600 p-8 text-center text-sm text-gray-500">
-            Tidak ada penjualan tervalidasi pada tanggal ini.
+            Tidak ada penjualan tervalidasi pada rentang ini.
         </div>
     @else
-        {{-- Ringkasan --}}
-        <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
+        {{-- Ringkasan: total penjualan, total lunas, lalu per kas/bank --}}
+        <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: start;">
+            <div class="rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-4">
+                <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Total penjualan</div>
+                <div class="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">Rp {{ $rp($hasil['total_penjualan']) }}</div>
+                <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">{{ count($hasil['baris']) }} nota</div>
+                <div class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 dark:border-amber-800 dark:bg-amber-900/30">
+                    <div class="flex items-baseline justify-between gap-2">
+                        <span class="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">Piutang</span>
+                        <span class="text-base font-bold tabular-nums text-amber-700 dark:text-amber-400">Rp {{ $rp($hasil['total_piutang']) }}</span>
+                    </div>
+                    <div class="text-[11px] text-amber-700/80 dark:text-amber-300/80">{{ $hasil['jumlah_piutang'] }} nota belum diterima</div>
+                </div>
+            </div>
             <div class="rounded-xl bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 p-4">
-                <div class="text-[11px] font-semibold uppercase tracking-wide text-green-700 dark:text-green-400">Uang diterima</div>
-                <div class="mt-1 text-2xl font-bold tabular-nums text-green-700 dark:text-green-400">Rp {{ $rp($hasil['total_diterima']) }}</div>
-                <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">dari nota LUNAS</div>
+                <div class="text-[11px] font-semibold uppercase tracking-wide text-green-700 dark:text-green-400">Total lunas (uang diterima)</div>
+                <div class="mt-1 text-2xl font-bold tabular-nums text-green-700 dark:text-green-400">Rp {{ $rp($hasil['total_lunas']) }}</div>
+                <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">kas + semua bank</div>
             </div>
             @foreach ($hasil['diterima'] as $akun => $nilai)
                 <div class="rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-4">
@@ -43,60 +69,43 @@
                     <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">masuk ke {{ $akun }}</div>
                 </div>
             @endforeach
-            <div class="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-4">
-                <div class="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">Piutang (belum diterima)</div>
-                <div class="mt-1 text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-400">Rp {{ $rp($hasil['total_piutang']) }}</div>
-                <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">nota berstatus PIUTANG</div>
-            </div>
-            <div class="rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-4">
-                <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Total penjualan</div>
-                <div class="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">Rp {{ $rp($hasil['total_penjualan']) }}</div>
-                <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">{{ count($hasil['baris']) }} nota</div>
-            </div>
         </div>
 
-        {{-- Daftar nota: satu baris per barang, Total Nota digabung per nota (seperti ekspor penjualan) --}}
-        @php
-            $kolom = ['No. SJ / Nota', 'Status', 'Pelanggan', 'Alamat', 'Metode', 'Bank', 'No. Rekening', 'Nama Barang', 'Qty', 'Satuan', 'Harga Jual', 'Subtotal', 'Total Nota'];
-            $td = 'px-1.5 py-1 border-b border-gray-100 dark:border-gray-800 break-words';
-        @endphp
-        <div class="rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+        {{-- Daftar nota: desktop --}}
+        <div class="rkd-desktop rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
             <table class="w-full table-fixed border-collapse text-xs leading-tight">
                 <colgroup>
-                    <col style="width:8%"><col style="width:5.5%"><col style="width:10%"><col style="width:15.5%"><col style="width:6%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:12%"><col style="width:3.5%"><col style="width:4%"><col style="width:6%"><col style="width:7%"><col style="width:7.5%">
+                    @foreach ($lebar as $w)<col style="width:{{ $w }}%">@endforeach
                 </colgroup>
                 <thead class="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 font-semibold uppercase">
                     <tr>
                         @foreach ($kolom as $i => $k)
-                            <th class="px-1.5 py-2 border-b border-gray-200 dark:border-gray-700 {{ in_array($i, [8, 10, 11, 12]) ? 'text-right' : 'text-left' }}">{{ $k }}</th>
+                            <th class="px-1.5 py-2 border-b border-gray-200 dark:border-gray-700 {{ in_array($i, $kanan) ? 'text-right' : 'text-left' }}">{{ $k }}</th>
                         @endforeach
                     </tr>
                 </thead>
-                <tbody class="text-gray-900 dark:text-gray-100">
+                <tbody>
                     @foreach ($hasil['baris'] as $b)
                         @php
                             $items = $b['items'] ?: [null];
                             $n = count($items);
                             $zebra = $loop->odd ? 'rkd-odd' : 'rkd-even';
-                            $pill = $b['status'] === 'LUNAS' ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300' : ($b['status'] === 'PIUTANG' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-gray-100 text-gray-700');
-                            $isi = fn ($v) => filled($v) ? $v : '-';
                         @endphp
                         @foreach ($items as $i => $it)
                             <tr class="{{ $zebra }} align-top">
                                 @if ($i === 0)
-                                    <td rowspan="{{ $n }}" class="{{ $td }} font-semibold border-r border-gray-100 dark:border-gray-800">{{ $b['nota'] }}</td>
-                                    <td rowspan="{{ $n }}" class="{{ $td }}"><span class="inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold {{ $pill }}">{{ $b['status'] }}</span></td>
+                                    <td rowspan="{{ $n }}" class="{{ $td }}">{{ $b['tgl'] ? \Carbon\Carbon::parse($b['tgl'])->format('d-m-y') : '' }}</td>
+                                    <td rowspan="{{ $n }}" class="{{ $td }} font-semibold">{{ $b['nota'] }}</td>
+                                    <td rowspan="{{ $n }}" class="{{ $td }}"><span class="inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold {{ $pillClass($b['status']) }}">{{ $b['status'] }}</span></td>
                                     <td rowspan="{{ $n }}" class="{{ $td }}">{{ $isi($b['pelanggan']) }}</td>
-                                    <td rowspan="{{ $n }}" class="{{ $td }} text-gray-600 dark:text-gray-400">{{ $isi($b['alamat']) }}</td>
                                     <td rowspan="{{ $n }}" class="{{ $td }}">{{ $isi($b['metode']) }}</td>
-                                    <td rowspan="{{ $n }}" class="{{ $td }} font-medium">{{ $isi($b['akun']) }}</td>
-                                    <td rowspan="{{ $n }}" class="{{ $td }}">{{ $isi($b['rekening']) }}</td>
+                                    <td rowspan="{{ $n }}" class="{{ $td }} font-medium">{{ $isi($b['bank']) }}</td>
                                 @endif
-                                <td class="{{ $td }}">{{ $it['barang'] ?? '-' }}</td>
-                                <td class="{{ $td }} text-right tabular-nums">{{ $it ? $rp($it['qty']) : '-' }}</td>
-                                <td class="{{ $td }}">{{ $it['satuan'] ?? '-' }}</td>
-                                <td class="{{ $td }} text-right tabular-nums">{{ $it ? $rp($it['harga']) : '-' }}</td>
-                                <td class="{{ $td }} text-right tabular-nums">{{ $it ? $rp($it['subtotal']) : '-' }}</td>
+                                <td class="{{ $td }}">{{ $it['barang'] ?? '' }}</td>
+                                <td class="{{ $td }} text-right tabular-nums">{{ $it ? $rp($it['qty']) : '' }}</td>
+                                <td class="{{ $td }}">{{ $it['satuan'] ?? '' }}</td>
+                                <td class="{{ $td }} text-right tabular-nums">{{ $it ? $rp($it['harga']) : '' }}</td>
+                                <td class="{{ $td }} text-right tabular-nums">{{ $it ? $rp($it['subtotal']) : '' }}</td>
                                 @if ($i === 0)
                                     <td rowspan="{{ $n }}" class="{{ $td }} text-right tabular-nums font-bold border-l border-gray-100 dark:border-gray-800">{{ $rp($b['total']) }}</td>
                                 @endif
@@ -106,11 +115,39 @@
                 </tbody>
                 <tfoot class="bg-gray-100 dark:bg-gray-800 font-bold text-gray-900 dark:text-white">
                     <tr>
-                        <td colspan="12" class="px-2 py-2 border-t-2 border-gray-300 dark:border-gray-600 text-sm">TOTAL PENJUALAN</td>
+                        <td colspan="11" class="px-2 py-2 border-t-2 border-gray-300 dark:border-gray-600 text-sm">TOTAL PENJUALAN</td>
                         <td class="px-1.5 py-2 text-right tabular-nums border-t-2 border-gray-300 dark:border-gray-600 text-xs">{{ $rp($hasil['total_penjualan']) }}</td>
                     </tr>
                 </tfoot>
             </table>
+        </div>
+
+        {{-- Daftar nota: HP (satu kartu per nota) --}}
+        <div class="rkd-mobile rounded-xl border border-gray-200 dark:border-gray-700 px-3">
+            @foreach ($hasil['baris'] as $b)
+                <div class="rkd-item text-gray-900 dark:text-gray-100">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <div class="text-sm font-semibold">{{ $b['nota'] }}</div>
+                            <div class="text-[11px] text-gray-500">{{ $b['tgl'] ? \Carbon\Carbon::parse($b['tgl'])->format('d-m-Y') : '' }}</div>
+                        </div>
+                        <span class="inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold {{ $pillClass($b['status']) }}">{{ $b['status'] }}</span>
+                    </div>
+                    <div class="mt-1 text-sm">{{ $isi($b['pelanggan']) }}</div>
+                    @if (filled($b['metode']) || filled($b['bank']))
+                        <div class="text-xs text-gray-600 dark:text-gray-400">{{ $b['metode'] }} &middot; {{ $b['bank'] }}</div>
+                    @endif
+                    <div class="mt-1 space-y-0.5">
+                        @foreach ($b['items'] as $it)
+                            <div class="flex justify-between gap-2 text-xs text-gray-600 dark:text-gray-400">
+                                <span class="break-words">{{ $it['barang'] }} &times; {{ $rp($it['qty']) }} {{ $it['satuan'] }}</span>
+                                <span class="tabular-nums whitespace-nowrap">{{ $rp($it['subtotal']) }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                    <div class="mt-1 flex justify-between text-sm font-bold"><span>Total nota</span><span class="tabular-nums">Rp {{ $rp($b['total']) }}</span></div>
+                </div>
+            @endforeach
         </div>
     @endif
 </div>
