@@ -34,14 +34,12 @@
         :is(.dark) .rkd-item { border-bottom-color: #374151; }
     </style>
     <style>
-        .rkd-sekat { border-left: 6px solid #374151 !important; }
-        :is(.dark) .rkd-sekat { border-left-color: #d1d5db !important; }
         .rkd-belum > td { background-color: #fef9c3 !important; }
         :is(.dark) .rkd-belum > td { background-color: rgba(245, 158, 11, 0.16) !important; }
     </style>
 
     <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Piutang SJ &middot; {{ $judul }}</h2>
+        <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ $judulSheet }} &middot; {{ $judul }}</h2>
         <div class="flex items-center gap-2">
             @foreach (['periode' => 'Sesuai tanggal', 'belum' => 'Semua belum lunas'] as $m => $label)
                 <button type="button" wire:click="setMode('{{ $m }}')"
@@ -94,7 +92,7 @@
                         <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">No. SJ</th>
                         <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">Nama</th>
                         <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">Keterangan</th>
-                        <th class="px-1.5 py-1.5 text-right border-b border-gray-200 dark:border-gray-700">Harga</th>
+                        <th class="px-1.5 py-1.5 text-right border-b border-gray-200 dark:border-gray-700">Total</th>
                         <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">Nama Akun</th>
                         <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">Tgl</th>
                         <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">No</th>

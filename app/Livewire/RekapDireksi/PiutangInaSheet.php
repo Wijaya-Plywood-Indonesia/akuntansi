@@ -2,12 +2,20 @@
 
 namespace App\Livewire\RekapDireksi;
 
-use Livewire\Component;
-
-class PiutangInaSheet extends Component
+class PiutangInaSheet extends PiutangSheetBase
 {
-    public function render()
+    protected function judul(): string
     {
-        return view('livewire.rekap-direksi.piutang-ina-sheet');
+        return 'Piutang INA';
+    }
+
+    protected function sertakan(): ?array
+    {
+        return ['ina'];
+    }
+
+    protected function akun(): array
+    {
+        return ['1122', '1124'];
     }
 }

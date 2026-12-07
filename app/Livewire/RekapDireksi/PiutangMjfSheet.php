@@ -2,12 +2,20 @@
 
 namespace App\Livewire\RekapDireksi;
 
-use Livewire\Component;
-
-class PiutangMjfSheet extends Component
+class PiutangMjfSheet extends PiutangSheetBase
 {
-    public function render()
+    protected function judul(): string
     {
-        return view('livewire.rekap-direksi.piutang-mjf-sheet');
+        return 'Piutang MJF';
+    }
+
+    protected function sertakan(): ?array
+    {
+        return ['multijaya forestindo'];
+    }
+
+    protected function akun(): array
+    {
+        return ['1122', '2228.1'];
     }
 }

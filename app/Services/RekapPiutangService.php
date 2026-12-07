@@ -26,12 +26,16 @@ class RekapPiutangService
      * @param  string[]|null  $sertakan  nama pelanggan yang ikut saja (huruf kecil); null = semua
      * @param  string[]  $kecualikan  nama pelanggan yang dikeluarkan (huruf kecil)
      */
-    public function hitung(Carbon $dari, Carbon $sampai, string $mode, ?array $sertakan, array $kecualikan): array
+    public function hitung(Carbon $dari, Carbon $sampai, string $mode, ?array $sertakan, array $kecualikan, array $akun = [self::PREFIX_AKUN]): array
     {
         // Mode "belum lunas": posisi per tanggal "sampai". Mode "periode": semua pelunasan yang sudah terjadi
         // untuk nota yang piutangnya timbul pada rentang (supaya pasangan lunasnya kelihatan).
         $baris = JurnalUmum::query()
-            ->where('no_akun', 'like', self::PREFIX_AKUN.'%')
+            ->where(function ($q) use ($akun) {
+                foreach ($akun as $prefix) {
+                    $q->orWhere('no_akun', 'like', $prefix.'%');
+                }
+            })
             ->when($mode === self::MODE_BELUM, fn ($q) => $q->whereDate('tgl', '<=', $sampai->format('Y-m-d')))
             ->orderBy('tgl')
             ->orderBy('id')
@@ -63,6 +67,7 @@ class RekapPiutangService
                 $grup[$kunci]['debit'][] = [
                     'tgl' => $b->tgl->format('Y-m-d'),
                     'akun' => $b->nama_akun,
+                    'no_akun' => (string) $b->no_akun,
                     'no' => NomorJurnalBulanan::tampil($b->jurnal),
                     'nota' => $this->rapikan($b->no_dokumen),
                     'nama' => $this->rapikan($b->nama),
@@ -85,6 +90,33 @@ class RekapPiutangService
                 $grup[$kunci]['nama'] ??= trim((string) $b->nama);
             }
         }
+
+        // Nota yang punya debit 1122 sekaligus debit akun lain (mis. Titipan 2228.1) -> pakai 1122 saja,
+        // supaya tidak terhitung dua kali.
+        foreach ($grup as $k => $g) {
+            $ada1122 = false;
+            foreach ($g['debit'] as $d) {
+                if (str_starts_with($d['no_akun'], self::PREFIX_AKUN)) {
+                    $ada1122 = true;
+                }
+            }
+            if ($ada1122) {
+                $grup[$k]['debit'] = array_values(array_filter($g['debit'], fn ($d) => str_starts_with($d['no_akun'], self::PREFIX_AKUN)));
+            }
+        }
+
+        // Kelompok tanpa piutang (mis. setoran/titipan dengan dokumen sama berulang) dipecah per baris
+        $pecah = [];
+        foreach ($grup as $k => $g) {
+            if (! $g['debit'] && count($g['kredit']) > 1) {
+                foreach ($g['kredit'] as $i => $kr) {
+                    $pecah[$k.'#'.$i] = ['nota' => $kr['nota'], 'nama' => $kr['nama'], 'debit' => [], 'kredit' => [$kr]];
+                }
+            } else {
+                $pecah[$k] = $g;
+            }
+        }
+        $grup = $pecah;
 
         $hasil = [];
         $total = ['piutang' => 0.0, 'pelunasan' => 0.0, 'sisa' => 0.0, 'nota_belum' => 0, 'nota' => 0];
