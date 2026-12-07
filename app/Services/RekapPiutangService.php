@@ -1,0 +1,189 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\JurnalUmum;
+use App\Support\KeteranganOtomatis;
+use App\Support\NomorJurnalBulanan;
+use Carbon\Carbon;
+
+/**
+ * Rekap piutang per nota (akun 1122.x Piutang Usaha) dengan susunan seperti sheet "P SJ" di Excel:
+ * kiri = piutang (debit), kanan = pelunasan (kredit), paling kanan = sisa.
+ *
+ * Satu nota = satu kelompok. Piutang ke-n dipasangkan dengan pelunasan ke-n (urut tanggal), sehingga nota
+ * yang dibayar dicicil / dua kali memakai beberapa baris. Sisa dihitung berjalan per baris; baris terakhir
+ * sebuah nota = sisa nota itu. Sisa 0 (atau selisih < Rp 1) = lunas.
+ */
+class RekapPiutangService
+{
+    public const PREFIX_AKUN = '1122';
+
+    public const MODE_BELUM = 'belum';     // semua nota yang belum lunas per tanggal "sampai"
+    public const MODE_PERIODE = 'periode'; // nota yang piutangnya timbul pada rentang tanggal
+
+    /**
+     * @param  string[]|null  $sertakan  nama pelanggan yang ikut saja (huruf kecil); null = semua
+     * @param  string[]  $kecualikan  nama pelanggan yang dikeluarkan (huruf kecil)
+     */
+    public function hitung(Carbon $dari, Carbon $sampai, string $mode, ?array $sertakan, array $kecualikan): array
+    {
+        // Mode "belum lunas": posisi per tanggal "sampai". Mode "periode": semua pelunasan yang sudah terjadi
+        // untuk nota yang piutangnya timbul pada rentang (supaya pasangan lunasnya kelihatan).
+        $baris = JurnalUmum::query()
+            ->where('no_akun', 'like', self::PREFIX_AKUN.'%')
+            ->when($mode === self::MODE_BELUM, fn ($q) => $q->whereDate('tgl', '<=', $sampai->format('Y-m-d')))
+            ->orderBy('tgl')
+            ->orderBy('id')
+            ->get();
+
+        // Akun kas/bank lawan transaksi tiap jurnal pelunasan (untuk kolom "Masuk ke")
+        $jurnalKredit = $baris->filter(fn ($b) => strtolower((string) $b->map) === 'k')->pluck('jurnal')->unique()->values()->all();
+        $akunKas = [];
+        if ($jurnalKredit) {
+            foreach (array_chunk($jurnalKredit, 1000) as $chunk) {
+                JurnalUmum::query()
+                    ->whereIn('jurnal', $chunk)
+                    ->where('no_akun', 'like', '1101%')
+                    ->orderBy('id')
+                    ->get(['jurnal', 'nama_akun'])
+                    ->each(function ($r) use (&$akunKas) {
+                        $akunKas[$r->jurnal] ??= $r->nama_akun;
+                    });
+            }
+        }
+
+        // Kelompokkan per nota
+        $grup = [];
+        foreach ($baris as $b) {
+            $kunci = $this->normal($b->no_dokumen) ?: 'jurnal-'.$b->jurnal;
+            $grup[$kunci] ??= ['nota' => null, 'nama' => null, 'debit' => [], 'kredit' => []];
+            $nilai = $this->nilai($b);
+            if (strtolower((string) $b->map) === 'd') {
+                $grup[$kunci]['debit'][] = [
+                    'tgl' => $b->tgl->format('Y-m-d'),
+                    'akun' => $b->nama_akun,
+                    'no' => NomorJurnalBulanan::tampil($b->jurnal),
+                    'nota' => $this->rapikan($b->no_dokumen),
+                    'nama' => $this->rapikan($b->nama),
+                    'ket' => $this->ketPiutang($b->keterangan),
+                    'nilai' => $nilai,
+                ];
+                $grup[$kunci]['nota'] ??= trim((string) preg_replace('/\s+/u', ' ', (string) $b->no_dokumen));
+                $grup[$kunci]['nama'] ??= trim((string) $b->nama);
+            } else {
+                $grup[$kunci]['kredit'][] = [
+                    'tgl' => $b->tgl->format('Y-m-d'),
+                    'nilai' => $nilai,
+                    'akun' => $b->nama_akun,
+                    'no' => NomorJurnalBulanan::tampil($b->jurnal),
+                    'nota' => $this->rapikan($b->no_dokumen),
+                    'nama' => $this->rapikan($b->nama),
+                    'ket' => $this->ketPelunasan($b->keterangan) ?? ($akunKas[$b->jurnal] ?? null),
+                ];
+                $grup[$kunci]['nota'] ??= trim((string) preg_replace('/\s+/u', ' ', (string) $b->no_dokumen));
+                $grup[$kunci]['nama'] ??= trim((string) $b->nama);
+            }
+        }
+
+        $hasil = [];
+        $total = ['piutang' => 0.0, 'pelunasan' => 0.0, 'sisa' => 0.0, 'nota_belum' => 0, 'nota' => 0];
+
+        foreach ($grup as $g) {
+            $nama = mb_strtolower(trim((string) $g['nama']));
+            if ($sertakan !== null && ! in_array($nama, $sertakan, true)) {
+                continue;
+            }
+            if (in_array($nama, $kecualikan, true)) {
+                continue;
+            }
+
+            $tglAwal = $g['debit'][0]['tgl'] ?? ($g['kredit'][0]['tgl'] ?? null);
+            if ($mode === self::MODE_PERIODE && ($tglAwal < $dari->format('Y-m-d') || $tglAwal > $sampai->format('Y-m-d'))) {
+                continue;
+            }
+
+            $n = max(count($g['debit']), count($g['kredit']));
+            $rows = [];
+            $sisa = 0.0;
+            for ($i = 0; $i < $n; $i++) {
+                $d = $g['debit'][$i] ?? null;
+                $k = $g['kredit'][$i] ?? null;
+                $sisa += ($d['nilai'] ?? 0) - ($k['nilai'] ?? 0);
+                $rows[] = ['debit' => $d, 'kredit' => $k, 'sisa' => $sisa];
+            }
+
+            $sisaAkhir = abs($sisa) < 1 ? 0.0 : $sisa;
+            if ($mode === self::MODE_BELUM && $sisaAkhir == 0.0) {
+                continue;
+            }
+
+            $piutang = array_sum(array_column($g['debit'], 'nilai'));
+            $pelunasan = array_sum(array_column($g['kredit'], 'nilai'));
+            $total['piutang'] += $piutang;
+            $total['pelunasan'] += $pelunasan;
+            $total['sisa'] += $sisaAkhir;
+            $total['nota']++;
+            if ($sisaAkhir != 0.0) {
+                $total['nota_belum']++;
+            }
+
+            $hasil[] = [
+                'nota' => $g['nota'],
+                'nama' => $g['nama'],
+                'tgl' => $tglAwal,
+                'rows' => $rows,
+                'piutang' => $piutang,
+                'pelunasan' => $pelunasan,
+                'sisa' => $sisaAkhir,
+                'belum' => $sisaAkhir != 0.0,
+            ];
+        }
+
+        usort($hasil, fn ($a, $b) => [$a['tgl'], $a['nota']] <=> [$b['tgl'], $b['nota']]);
+
+        return ['grup' => $hasil, 'total' => $total];
+    }
+
+    private function rapikan(?string $teks): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', (string) $teks));
+    }
+
+    /** Keterangan piutang: buang teks otomatis ("Tagihan piutang ...") dan ekor "| Nota: ...". */
+    private function ketPiutang(?string $teks): ?string
+    {
+        $teks = KeteranganOtomatis::bersihkan($teks);
+        $teks = preg_replace('/\s*\|?\s*Nota:.*$/iu', '', (string) $teks);
+        $teks = trim((string) $teks, " |\t\n\r");
+        if ($teks === '' || preg_match('/^Tagihan piutang/iu', $teks)) {
+            return null;
+        }
+
+        return $teks;
+    }
+
+    private function normal(?string $teks): string
+    {
+        return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', (string) $teks)));
+    }
+
+    /** Keterangan pelunasan: tanpa teks otomatis ("Metode bayar ERP: ...") dan tanpa ekor "| Nota: ...". */
+    private function ketPelunasan(?string $teks): ?string
+    {
+        $teks = KeteranganOtomatis::bersihkan($teks);
+        $teks = preg_replace('/\s*\|?\s*Nota:.*$/iu', '', (string) $teks);
+        $teks = trim((string) $teks, " |\t\n\r");
+
+        return $teks !== '' ? $teks : null;
+    }
+
+    private function nilai(JurnalUmum $b): float
+    {
+        return match (strtolower((string) ($b->hit_kbk ?? ''))) {
+            'b' => (float) ($b->banyak ?? 0) * (float) ($b->harga ?? 0),
+            'm' => (float) ($b->m3 ?? 0) * (float) ($b->harga ?? 0),
+            default => (float) ($b->harga ?? 0),
+        };
+    }
+}

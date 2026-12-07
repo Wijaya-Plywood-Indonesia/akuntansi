@@ -5,7 +5,24 @@
         $currentSheet = $sheets[$currentKey];
     @endphp
 
-    <div class="space-y-4">
+    <div class="space-y-4" x-data x-init="$nextTick(() => { try { if (window.Alpine.store('sidebar').isOpen) { window.Alpine.store('sidebar').close(); } } catch (e) {} })">
+        {{-- Rentang tanggal global (berlaku untuk semua tab) --}}
+        <div class="flex flex-wrap items-center justify-center gap-2">
+            <button type="button" wire:click="geser(-1)" class="rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-800" title="Sebelumnya">&larr;</button>
+            <label style="position:relative;display:inline-block;cursor:pointer;" class="rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-800">
+                <span class="block px-3 py-1.5 text-sm font-medium text-center text-gray-900 dark:text-gray-100">{{ \Carbon\Carbon::parse($dari)->format('d-m-Y') }} &#128197;</span>
+                <input type="date" wire:model.live="dari" onclick="try { this.showPicker(); } catch (e) {}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;">
+            </label>
+            <span class="text-sm text-gray-500">s/d</span>
+            <label style="position:relative;display:inline-block;cursor:pointer;" class="rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-800">
+                <span class="block px-3 py-1.5 text-sm font-medium text-center text-gray-900 dark:text-gray-100">{{ \Carbon\Carbon::parse($sampai)->format('d-m-Y') }} &#128197;</span>
+                <input type="date" wire:model.live="sampai" onclick="try { this.showPicker(); } catch (e) {}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;">
+            </label>
+            <button type="button" wire:click="geser(1)" class="rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-800" title="Berikutnya">&rarr;</button>
+            <button type="button" wire:click="setHariIni" class="rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-800">Hari ini</button>
+            <button type="button" wire:click="setBulanIni" class="rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-800">Bulan ini</button>
+        </div>
+
         {{-- Sheet Tabs Navigation (Excel-style multiple sheets) --}}
         <div class="overflow-x-auto border-b border-gray-200 dark:border-gray-700">
             <nav class="flex space-x-1 min-w-max" aria-label="Sheets">
@@ -30,7 +47,7 @@
 
         {{-- Active Sheet Content --}}
         <div class="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-sm">
-            @livewire($currentSheet['component'], [], key('rekap-direksi-sheet-' . $currentKey))
+            @livewire($currentSheet['component'], in_array($currentKey, ['rekap-kas', 'rekap-penjualan', 'piutang-sj']) ? ['dari' => $dari, 'sampai' => $sampai] : [], key('rekap-direksi-sheet-' . $currentKey))
         </div>
     </div>
 </x-filament-panels::page>
