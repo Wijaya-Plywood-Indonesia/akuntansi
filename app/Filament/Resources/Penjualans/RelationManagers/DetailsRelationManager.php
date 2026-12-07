@@ -380,7 +380,7 @@ class DetailsRelationManager extends RelationManager
 
                 TextColumn::make('harga_jual')
                     ->label('Harga Jual')
-                    ->money('IDR', locale: 'id')
+                    ->money('IDR', decimalPlaces: 2, locale: 'id')
                     ->alignRight(),
 
                 TextColumn::make('potongan')

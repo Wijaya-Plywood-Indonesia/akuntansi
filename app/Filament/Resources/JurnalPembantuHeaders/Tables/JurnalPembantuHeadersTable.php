@@ -257,8 +257,8 @@ class JurnalPembantuHeadersTable
 
                         return
                             "Jumlah Baris: {$headers->count()} | ".
-                            'Debit: Rp '.number_format($totalD, 0, ',', '.').' | '.
-                            'Kredit: Rp '.number_format($totalK, 0, ',', '.').' | '.
+                            'Debit: Rp '.number_format($totalD, 2, ',', '.').' | '.
+                            'Kredit: Rp '.number_format($totalK, 2, ',', '.').' | '.
                             'Status: '.($balance ? '✓ Balance' : '✗ Tidak Balance');
                     })
                     ->modalSubmitActionLabel('Ya, Posting')
