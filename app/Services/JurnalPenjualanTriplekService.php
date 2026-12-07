@@ -50,7 +50,7 @@ class JurnalPenjualanTriplekService
      * (mis. harga_beli barang belum diisi). Di postingSplitKas hanya diteruskan
      * ke leg PERTAMA supaya split Tunai+Transfer tidak menduplikasi baris.
      */
-    private const BARIS_TAMPIL_MESKI_NOL = ['persediaan_barang_jadi', 'hpp'];
+    private const BARIS_TAMPIL_MESKI_NOL = ['persediaan_barang_jadi', 'hpp', 'nilai_penjualan'];
 
     private function tambahKeteranganNota(string $default, Penjualan $penjualan): string
     {
@@ -191,7 +191,7 @@ class JurnalPenjualanTriplekService
                 noJurnalOverride: $noJurnal,
                 variabelKeteranganRingkas: self::VARIABEL_KET_RINGKAS,
                 variabelKeteranganKosong: self::VARIABEL_KET_KOSONG,
-                tampilkanMeskiNol: self::BARIS_TAMPIL_MESKI_NOL,
+                tampilkanMeskiNol: array_merge(self::BARIS_TAMPIL_MESKI_NOL, ['piutang_usaha']),
             );
         });
     }
