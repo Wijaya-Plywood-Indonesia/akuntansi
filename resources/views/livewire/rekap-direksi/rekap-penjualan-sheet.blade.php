@@ -29,6 +29,12 @@
             .rkd-desktop { display: none; }
             .rkd-mobile { display: block; }
         }
+        .rkd-pill { border: 1px solid #d1d5db; color: #6b7280; background: transparent; }
+        .rkd-pill-on { border-color: #f59e0b; background: #fffbeb; color: #b45309; }
+        :is(.dark) .rkd-pill { border-color: #4b5563; color: #9ca3af; }
+        :is(.dark) .rkd-pill-on { border-color: #f59e0b; background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+        tr > td.rkd-gap, tr > th.rkd-gap { background-color: #1f2937 !important; padding: 0 !important; border: 0 !important; }
+        :is(.dark) tr > td.rkd-gap, :is(.dark) tr > th.rkd-gap { background-color: #e5e7eb !important; }
         .rkd-item { border-bottom: 1px solid #e5e7eb; padding: 0.6rem 0.25rem; }
         :is(.dark) .rkd-item { border-bottom-color: #374151; }
     </style>

@@ -32,6 +32,12 @@
             .rkd-desktop { display: none; }
             .rkd-mobile { display: block; }
         }
+        .rkd-pill { border: 1px solid #d1d5db; color: #6b7280; background: transparent; }
+        .rkd-pill-on { border-color: #f59e0b; background: #fffbeb; color: #b45309; }
+        :is(.dark) .rkd-pill { border-color: #4b5563; color: #9ca3af; }
+        :is(.dark) .rkd-pill-on { border-color: #f59e0b; background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+        tr > td.rkd-gap, tr > th.rkd-gap { background-color: #1f2937 !important; padding: 0 !important; border: 0 !important; }
+        :is(.dark) tr > td.rkd-gap, :is(.dark) tr > th.rkd-gap { background-color: #e5e7eb !important; }
         .rkd-item { border-bottom: 1px solid #e5e7eb; padding: 0.6rem 0.25rem; }
         :is(.dark) .rkd-item { border-bottom-color: #374151; }
     </style>
@@ -46,7 +52,7 @@
         @foreach ($hasil['daftar'] as $kode => $nama)
             @php $on = in_array($kode, $hasil['terpilih'], true); @endphp
             <button type="button" wire:click="toggleAkun('{{ $kode }}')"
-                style="display:inline-flex;align-items:center;gap:0.4rem;padding:0.3rem 0.8rem;" class="rounded-full border text-xs font-medium {{ $on ? 'border-primary-500 bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'border-gray-300 text-gray-500 dark:border-gray-600 dark:text-gray-400' }}">
+                style="display:inline-flex;align-items:center;gap:0.4rem;padding:0.3rem 0.8rem;" class="rkd-pill {{ $on ? 'rkd-pill-on' : '' }} rounded-full text-xs font-medium">
                 <span>{{ $on ? '✓' : '+' }}</span>{{ $nama }}
             </button>
         @endforeach
