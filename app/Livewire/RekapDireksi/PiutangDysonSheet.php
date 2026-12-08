@@ -2,12 +2,15 @@
 
 namespace App\Livewire\RekapDireksi;
 
-use Livewire\Component;
-
-class PiutangDysonSheet extends Component
+class PiutangDysonSheet extends PiutangSheetBase
 {
-    public function render()
+    protected function judul(): string
     {
-        return view('livewire.rekap-direksi.piutang-dyson-sheet');
+        return 'Piutang Dyson';
+    }
+
+    protected function sertakan(): ?array
+    {
+        return ['dyson'];
     }
 }
