@@ -2,12 +2,25 @@
 
 namespace App\Livewire\RekapDireksi;
 
-use Livewire\Component;
-
-class HutangSheet extends Component
+class HutangSheet extends PiutangSheetBase
 {
-    public function render()
+    protected function judul(): string
     {
-        return view('livewire.rekap-direksi.hutang-sheet');
+        return 'Hutang';
+    }
+
+    protected function kecualikan(): array
+    {
+        return ['multijaya forestindo'];
+    }
+
+    protected function akun(): array
+    {
+        return ['2102', '2191.1', '2228.1', '2303'];
+    }
+
+    protected function sisiAwal(): string
+    {
+        return 'k';
     }
 }
