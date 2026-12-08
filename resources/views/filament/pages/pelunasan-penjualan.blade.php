@@ -412,7 +412,7 @@
                                             <select wire:model.live="akun_split_a_id"
                                                 class="w-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg py-1.5 px-3 pr-8 text-sm focus:ring-2 focus:ring-primary-500/10 cursor-pointer dark:text-white">
                                                 <option value="">— Pilih Akun —</option>
-                                                @foreach ($akunKasList as $akun)
+                                                @foreach ($akunSplitList as $akun)
                                                     @php
                                                         $rek = $rekeningPerSubAkun->firstWhere('sub_anak_akun_id', $akun->id);
                                                     @endphp
@@ -429,6 +429,7 @@
                                             @if ($akun_split_a_id)
                                                 @php
                                                     $rekA = $rekeningPerSubAkun->firstWhere('sub_anak_akun_id', $akun_split_a_id);
+                                                    $akunA = $akunSplitList->firstWhere('id', $akun_split_a_id);
                                                 @endphp
                                                 @if ($rekA)
                                                     <div
@@ -437,6 +438,13 @@
                                                             class="text-xs font-bold text-gray-700 dark:text-gray-200">{{ $rekA->atas_nama }}</span>
                                                         <span
                                                             class="text-[9px] font-bold font-mono text-primary-700 dark:text-primary-300">{{ $rekA->no_rekening }}</span>
+                                                    </div>
+                                                @elseif ($akunA && $akunA->kode_sub_anak_akun === '5499.1')
+                                                    <div
+                                                        class="px-2 py-1 bg-rose-50 dark:bg-rose-900/20 rounded border border-rose-100 dark:border-rose-800/50">
+                                                        <span
+                                                            class="text-[10px] font-bold text-rose-700 dark:text-rose-400">📝
+                                                            Beban Koreksi</span>
                                                     </div>
                                                 @else
                                                     <div
@@ -471,7 +479,7 @@
                                             <select wire:model.live="akun_split_b_id"
                                                 class="w-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg py-1.5 px-3 pr-8 text-sm focus:ring-2 focus:ring-primary-500/10 cursor-pointer dark:text-white">
                                                 <option value="">— Pilih Akun —</option>
-                                                @foreach ($akunKasList as $akun)
+                                                @foreach ($akunSplitList as $akun)
                                                     @php
                                                         $rek = $rekeningPerSubAkun->firstWhere('sub_anak_akun_id', $akun->id);
                                                     @endphp
@@ -488,6 +496,7 @@
                                             @if ($akun_split_b_id)
                                                 @php
                                                     $rekB = $rekeningPerSubAkun->firstWhere('sub_anak_akun_id', $akun_split_b_id);
+                                                    $akunB = $akunSplitList->firstWhere('id', $akun_split_b_id);
                                                 @endphp
                                                 @if ($rekB)
                                                     <div
@@ -496,6 +505,13 @@
                                                             class="text-xs font-bold text-gray-700 dark:text-gray-200">{{ $rekB->atas_nama }}</span>
                                                         <span
                                                             class="text-[9px] font-bold font-mono text-primary-700 dark:text-primary-300">{{ $rekB->no_rekening }}</span>
+                                                    </div>
+                                                @elseif ($akunB && $akunB->kode_sub_anak_akun === '5499.1')
+                                                    <div
+                                                        class="px-2 py-1 bg-rose-50 dark:bg-rose-900/20 rounded border border-rose-100 dark:border-rose-800/50">
+                                                        <span
+                                                            class="text-[10px] font-bold text-rose-700 dark:text-rose-400">📝
+                                                            Beban Koreksi</span>
                                                     </div>
                                                 @else
                                                     <div
