@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Models\JurnalPembantuHeader;
+use App\Models\JurnalPembantuItem;
 use App\Models\Penjualan;
 use App\Models\RekeningPerusahaan;
+use App\Models\SubAnakAkun;
 use App\Services\NomorJurnalService;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -225,21 +227,22 @@ class JurnalPenjualanPelunasanService
         int $userId,
         float $nominalTunai,
         float $nominalTransfer,
-        RekeningPerusahaan $rekening,
+        ?RekeningPerusahaan $rekening = null,
         ?int $dpAwal = null,
         \Carbon\Carbon|string|null $tglTransaksi = null,
+        float $nominalBeban = 0,
     ): void {
-        if ($nominalTunai <= 0 && $nominalTransfer <= 0) {
+        if ($nominalTunai <= 0 && $nominalTransfer <= 0 && $nominalBeban <= 0) {
             return;
         }
 
-        $kodeAkun = $rekening->kodeAkun();
+        $kodeAkun = $rekening?->kodeAkun();
         $mapBank = $dpAwal ? self::MAP_KITAB_BANK_DP : self::MAP_KITAB_BANK;
         $kodeKitabBank = $kodeAkun ? ($mapBank[$kodeAkun] ?? null) : null;
 
         if ($nominalTransfer > 0 && ! $kodeKitabBank) {
             throw new RuntimeException(
-                "Rekening '{$rekening->atas_nama}' (akun: ".($kodeAkun ?: '-').') belum punya kitab pelunasan'.
+                "Rekening '".($rekening?->atas_nama ?? '-')."' (akun: ".($kodeAkun ?: '-').') belum punya kitab pelunasan'.
                 ($dpAwal ? ' DP' : '').' yang terpetakan. '.
                 'Hubungi admin untuk melengkapi '.($dpAwal ? 'MAP_KITAB_BANK_DP' : 'MAP_KITAB_BANK').' di JurnalPenjualanPelunasanService.'
             );
@@ -257,6 +260,7 @@ class JurnalPenjualanPelunasanService
             $userId,
             $nominalTunai,
             $nominalTransfer,
+            $nominalBeban,
             $kodeKitabTunai,
             $kodeKitabBank,
             $rekening,
@@ -289,7 +293,11 @@ class JurnalPenjualanPelunasanService
                     pihakId: $nota->pembeli_id,
                     keteranganDefault: 'Pelunasan Piutang Penjualan (Tunai, split)'.($dpUntukTunai ? ' + Reklas Uang Muka Pelanggan' : ''),
                     noJurnalOverride: $noJurnal,
-                    catatanPerVariabel: $this->catatanPelunasan($nota, sertakanDp: (bool) $dpUntukTunai),
+                    catatanPerVariabel: array_filter([
+                        'nominal_kas' => "Pelunasan tunai {$nota->no_nota}",
+                        'piutang_usaha' => "Pelunasan {$nota->no_nota}",
+                        'dp_penjualan' => $dpUntukTunai ? "Reklas DP {$nota->no_nota}" : null,
+                    ]),
                     variabelKeteranganCatatanSaja: ['piutang_usaha', 'nominal_kas', 'dp_penjualan'],
                 );
             }
@@ -317,9 +325,71 @@ class JurnalPenjualanPelunasanService
                     pihakId: $nota->pembeli_id,
                     keteranganDefault: "Pelunasan Piutang Penjualan (Transfer {$rekening->namaAkun()}, split)".($dpUntukTransfer ? ' + Reklas Uang Muka Pelanggan' : ''),
                     noJurnalOverride: $noJurnal,
-                    catatanPerVariabel: $this->catatanPelunasan($nota, sertakanDp: (bool) $dpUntukTransfer),
+                    catatanPerVariabel: array_filter([
+                        'nominal_kas' => "Pelunasan transfer {$nota->no_nota}",
+                        'piutang_usaha' => "Pelunasan {$nota->no_nota}",
+                        'dp_penjualan' => $dpUntukTransfer ? "Reklas DP {$nota->no_nota}" : null,
+                    ]),
                     variabelKeteranganCatatanSaja: ['piutang_usaha', 'nominal_kas', 'dp_penjualan'],
                 );
+            }
+
+            if ($nominalBeban > 0) {
+                $akunBeban = SubAnakAkun::where('kode_sub_anak_akun', '5499.1')->first();
+                $akunPiutang = SubAnakAkun::where('kode_sub_anak_akun', '1122.0')->first()
+                    ?? SubAnakAkun::where('nama_sub_anak_akun', 'like', '%Piutang Usaha%')->first();
+
+                if (! $akunBeban || ! $akunPiutang) {
+                    throw new RuntimeException('Akun 5499.1 (Beban koreksi) atau Piutang Usaha tidak ditemukan.');
+                }
+
+                $tgl = $tglTransaksi ?? now();
+
+                $entries = [
+                    [
+                        'akun' => $akunBeban,
+                        'dk' => 'D',
+                        'ket' => "Beban koreksi {$nota->no_nota}",
+                    ],
+                    [
+                        'akun' => $akunPiutang,
+                        'dk' => 'K',
+                        'ket' => "Koreksi piutang {$nota->no_nota}",
+                    ],
+                ];
+
+                foreach ($entries as $entry) {
+                    $header = JurnalPembantuHeader::create([
+                        'no_jurnal_pembantu' => NomorJurnalService::nextNoJP(),
+                        'tgl_transaksi' => $tgl,
+                        'jenis_transaksi' => 'bk',
+                        'modul_asal' => 'pelunasan_penjualan',
+                        'jurnal' => $noJurnal,
+                        'no_akun' => $entry['akun']->kode_sub_anak_akun,
+                        'nama_akun' => $entry['akun']->nama_sub_anak_akun,
+                        'map' => $entry['dk'],
+                        'keterangan' => $entry['ket'],
+                        'no_dokumen' => $nota->no_nota,
+                        'total_nilai' => $nominalBeban,
+                        'status' => JurnalPembantuHeader::STATUS_DRAFT,
+                        'dibuat_oleh' => $userId,
+                    ]);
+
+                    JurnalPembantuItem::create([
+                        'jurnal_pembantu_header_id' => $header->id,
+                        'jenis_pihak' => 'pelanggan',
+                        'pihak_id' => $nota->pembeli_id,
+                        'nama_pihak' => $nota->nama_customer ?: 'Pelanggan',
+                        'no_dokumen' => $nota->no_nota,
+                        'keterangan' => $entry['ket'],
+                        'banyak' => 1,
+                        'harga' => $nominalBeban,
+                        'hit_kbk' => 'b',
+                        'jumlah' => $nominalBeban,
+                        'status' => true,
+                        'created_by' => $userId,
+                    ]);
+                }
             }
 
             $this->mergeBarisPiutang($noJurnal, $nota);
