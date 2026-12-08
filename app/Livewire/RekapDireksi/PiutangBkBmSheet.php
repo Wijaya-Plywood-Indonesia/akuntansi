@@ -2,12 +2,21 @@
 
 namespace App\Livewire\RekapDireksi;
 
-use Livewire\Component;
-
-class PiutangBkBmSheet extends Component
+class PiutangBkBmSheet extends PiutangSheetBase
 {
-    public function render()
+    protected function judul(): string
     {
-        return view('livewire.rekap-direksi.piutang-bk-bm-sheet');
+        return 'Piutang BK BM';
+    }
+
+    /** Piutang selain penjualan: Piutang Lainnya (tanpa Ina), Veneer dalam repair, Piutang PPN, Uang Muka Pembelian. */
+    protected function kecualikan(): array
+    {
+        return ['ina'];
+    }
+
+    protected function akun(): array
+    {
+        return ['1124', '1402.19', '1423.1', '1499.1'];
     }
 }

@@ -5,7 +5,7 @@
         $currentSheet = $sheets[$currentKey];
     @endphp
 
-    <div class="space-y-4" x-data x-init="$nextTick(() => { try { if (window.Alpine.store('sidebar').isOpen) { window.Alpine.store('sidebar').close(); } } catch (e) {} })">
+    <div class="space-y-4" x-data x-init="$nextTick(() => { try { if (typeof $store.theme !== 'undefined' && $store.theme !== 'light') { $store.theme = 'light'; } } catch (e) {} try { if (window.Alpine.store('sidebar').isOpen) { window.Alpine.store('sidebar').close(); } } catch (e) {} })">
         {{-- Rentang tanggal global (berlaku untuk semua tab) --}}
         <div class="flex flex-wrap items-center justify-center gap-2">
             <button type="button" wire:click="geser(-1)" class="rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-800" title="Sebelumnya">&larr;</button>
@@ -47,7 +47,7 @@
 
         {{-- Active Sheet Content --}}
         <div class="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-4 shadow-sm">
-            @livewire($currentSheet['component'], in_array($currentKey, ['rekap-kas', 'rekap-penjualan', 'piutang-sj', 'piutang-ina', 'piutang-dyson', 'piutang-mjf']) ? ['dari' => $dari, 'sampai' => $sampai] : [], key('rekap-direksi-sheet-' . $currentKey))
+            @livewire($currentSheet['component'], in_array($currentKey, ['rekap-kas', 'rekap-penjualan', 'piutang-sj', 'piutang-ina', 'piutang-dyson', 'piutang-mjf', 'piutang-bk-bm', 'hutang']) ? ['dari' => $dari, 'sampai' => $sampai] : [], key('rekap-direksi-sheet-' . $currentKey))
         </div>
     </div>
 </x-filament-panels::page>

@@ -38,6 +38,12 @@ abstract class PiutangSheetBase extends Component
         return [RekapPiutangService::PREFIX_AKUN];
     }
 
+    /** 'd' = piutang (kiri debit), 'k' = hutang (kiri kredit) */
+    protected function sisiAwal(): string
+    {
+        return 'd';
+    }
+
     public function setMode(string $mode): void
     {
         $this->mode = $mode === RekapPiutangService::MODE_PERIODE
@@ -59,9 +65,10 @@ abstract class PiutangSheetBase extends Component
 
         return view('livewire.rekap-direksi.piutang-sj-sheet', [
             'judulSheet' => $this->judul(),
+            'kata' => $this->sisiAwal() === 'k' ? 'hutang' : 'piutang',
             'mulai' => $dari,
             'akhir' => $sampai,
-            'hasil' => app(RekapPiutangService::class)->hitung($dari, $sampai, $this->mode, $this->sertakan(), $this->kecualikan(), $this->akun()),
+            'hasil' => app(RekapPiutangService::class)->hitung($dari, $sampai, $this->mode, $this->sertakan(), $this->kecualikan(), $this->akun(), $this->sisiAwal()),
         ]);
     }
 }

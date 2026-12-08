@@ -4,7 +4,7 @@
     $tot = $hasil['total'];
     $judul = $mode === 'belum'
         ? 'Belum lunas per '.$akhir->format('d-m-Y')
-        : 'Piutang '.$mulai->format('d-m-Y').' s/d '.$akhir->format('d-m-Y');
+        : ucfirst($kata).' '.$mulai->format('d-m-Y').' s/d '.$akhir->format('d-m-Y');
     $td = 'px-1.5 py-1.5 border-b border-gray-100 dark:border-gray-800 break-words';
     $strip = fn ($v) => $v > 0.5 || $v < -0.5 ? $rp($v) : '-';
 @endphp
@@ -51,12 +51,12 @@
     {{-- Ringkasan --}}
     <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); align-items: start;">
         <div class="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-4">
-            <div class="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">Sisa piutang</div>
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">Sisa {{ $kata }}</div>
             <div class="mt-1 text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-400">Rp {{ $rp($tot['sisa']) }}</div>
             <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">{{ $tot['nota_belum'] }} nota belum lunas</div>
         </div>
         <div class="rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-4">
-            <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Total piutang</div>
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Total {{ $kata }}</div>
             <div class="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">Rp {{ $rp($tot['piutang']) }}</div>
             <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">{{ $tot['nota'] }} nota</div>
         </div>
@@ -69,7 +69,7 @@
 
     @if (empty($hasil['grup']))
         <div class="rounded-xl border border-dashed border-gray-300 dark:border-gray-600 p-8 text-center text-sm text-gray-500">
-            Tidak ada piutang pada pilihan ini.
+            Tidak ada {{ $kata }} pada pilihan ini.
         </div>
     @else
         {{-- Desktop: kiri = piutang, kanan = pelunasan, paling kanan = sisa --}}
@@ -81,7 +81,7 @@
                 </colgroup>
                 <thead class="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 font-semibold uppercase">
                     <tr>
-                        <th colspan="7" class="px-2 py-1.5 text-center border-b border-gray-200 dark:border-gray-700">Piutang</th>
+                        <th colspan="7" class="px-2 py-1.5 text-center border-b border-gray-200 dark:border-gray-700">{{ ucfirst($kata) }}</th>
                         <th rowspan="2" class="rkd-gap"></th>
                         <th colspan="7" class="px-2 py-1.5 text-center border-b border-gray-200 dark:border-gray-700 text-green-700 dark:text-green-400">Pelunasan</th>
                     </tr>
@@ -157,7 +157,7 @@
                     <div class="mt-1 space-y-0.5 text-xs">
                         @foreach ($g['rows'] as $r)
                             @if ($r['debit'])
-                                <div class="flex justify-between gap-2"><span class="text-gray-600 dark:text-gray-400">Piutang {{ $tgl($r['debit']['tgl']) }}</span><span class="tabular-nums">{{ $rp($r['debit']['nilai']) }}</span></div>
+                                <div class="flex justify-between gap-2"><span class="text-gray-600 dark:text-gray-400">{{ ucfirst($kata) }} {{ $tgl($r['debit']['tgl']) }}</span><span class="tabular-nums">{{ $rp($r['debit']['nilai']) }}</span></div>
                             @endif
                             @if ($r['kredit'])
                                 <div class="flex justify-between gap-2"><span class="text-gray-600 dark:text-gray-400">Lunas {{ $tgl($r['kredit']['tgl']) }} {{ $r['kredit']['ket'] ?? '' }}</span><span class="tabular-nums text-green-700 dark:text-green-400">{{ $rp($r['kredit']['nilai']) }}</span></div>

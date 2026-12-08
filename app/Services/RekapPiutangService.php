@@ -25,8 +25,10 @@ class RekapPiutangService
     /**
      * @param  string[]|null  $sertakan  nama pelanggan yang ikut saja (huruf kecil); null = semua
      * @param  string[]  $kecualikan  nama pelanggan yang dikeluarkan (huruf kecil)
+     * @param  string[]  $akun  awalan nomor akun yang dibaca
+     * @param  string  $sisiAwal  'd' = piutang (kiri = debit), 'k' = hutang (kiri = kredit)
      */
-    public function hitung(Carbon $dari, Carbon $sampai, string $mode, ?array $sertakan, array $kecualikan, array $akun = [self::PREFIX_AKUN]): array
+    public function hitung(Carbon $dari, Carbon $sampai, string $mode, ?array $sertakan, array $kecualikan, array $akun = [self::PREFIX_AKUN], string $sisiAwal = 'd'): array
     {
         // Mode "belum lunas": posisi per tanggal "sampai". Mode "periode": semua pelunasan yang sudah terjadi
         // untuk nota yang piutangnya timbul pada rentang (supaya pasangan lunasnya kelihatan).
@@ -42,7 +44,7 @@ class RekapPiutangService
             ->get();
 
         // Akun kas/bank lawan transaksi tiap jurnal pelunasan (untuk kolom "Masuk ke")
-        $jurnalKredit = $baris->filter(fn ($b) => strtolower((string) $b->map) === 'k')->pluck('jurnal')->unique()->values()->all();
+        $jurnalKredit = $baris->filter(fn ($b) => strtolower((string) $b->map) !== $sisiAwal)->pluck('jurnal')->unique()->values()->all();
         $akunKas = [];
         if ($jurnalKredit) {
             foreach (array_chunk($jurnalKredit, 1000) as $chunk) {
@@ -61,9 +63,12 @@ class RekapPiutangService
         $grup = [];
         foreach ($baris as $b) {
             $kunci = $this->normal($b->no_dokumen) ?: 'jurnal-'.$b->jurnal;
+            if (in_array($kunci, ['beban', 'hutang', 'piutang'], true)) { // dokumen umum dipakai banyak nota -> satu baris satu nota
+                $kunci .= '|'.$this->normal($b->nama).'|'.$b->id;
+            }
             $grup[$kunci] ??= ['nota' => null, 'nama' => null, 'debit' => [], 'kredit' => []];
             $nilai = $this->nilai($b);
-            if (strtolower((string) $b->map) === 'd') {
+            if (strtolower((string) $b->map) === $sisiAwal) {
                 $grup[$kunci]['debit'][] = [
                     'tgl' => $b->tgl->format('Y-m-d'),
                     'akun' => $b->nama_akun,
@@ -117,6 +122,27 @@ class RekapPiutangService
             }
         }
         $grup = $pecah;
+
+        // Pelunasan tanpa nota yang sama dengan piutangnya (mis. piutang berdokumen "piutang", lunasnya berdokumen
+        // nota pembelian): cocokkan ke piutang pelanggan yang sama dengan nominal sama.
+        foreach ($grup as $k => $g) {
+            if ($g['debit'] || count($g['kredit']) !== 1) {
+                continue;
+            }
+            $kr = $g['kredit'][0];
+            $namaKr = $this->normal($kr['nama']);
+            foreach ($grup as $k2 => $g2) {
+                if ($k2 === $k || ! $g2['debit'] || $this->normal($g2['nama']) !== $namaKr) {
+                    continue;
+                }
+                $sisaG = array_sum(array_column($g2['debit'], 'nilai')) - array_sum(array_column($g2['kredit'], 'nilai'));
+                if (abs($sisaG - $kr['nilai']) < 1) {
+                    $grup[$k2]['kredit'][] = $kr;
+                    unset($grup[$k]);
+                    break;
+                }
+            }
+        }
 
         $hasil = [];
         $total = ['piutang' => 0.0, 'pelunasan' => 0.0, 'sisa' => 0.0, 'nota_belum' => 0, 'nota' => 0];
