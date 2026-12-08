@@ -79,6 +79,9 @@ class PelunasanPenjualan extends Page
     // ── Kas tunai: akun 1101.1 dan 1101.2 (tidak punya RekeningPerusahaan) ──
     private const KODE_KAS_TUNAI = ['1101.1', '1101.2'];
 
+    // ── Beban koreksi: akun 5499.1 (tersedia di mode SPLIT) ──────────────────
+    private const KODE_BEBAN_KOREKSI = '5499.1';
+
     #[Computed]
     public function notaResults(): Collection
     {
@@ -92,6 +95,19 @@ class PelunasanPenjualan extends Page
     {
         return SubAnakAkun::where('kode_sub_anak_akun', 'like', '1101.%')
             ->where('kode_sub_anak_akun', '!=', '1101.0')
+            ->orderBy('kode_sub_anak_akun')
+            ->get();
+    }
+
+    /** Semua SubAnakAkun untuk mode SPLIT: 1101.x (kecuali .0) + 5499.1 (Beban koreksi). */
+    #[Computed]
+    public function akunSplitList(): Collection
+    {
+        return SubAnakAkun::where(function ($q) {
+            $q->where('kode_sub_anak_akun', 'like', '1101.%')
+                ->where('kode_sub_anak_akun', '!=', '1101.0');
+        })
+            ->orWhere('kode_sub_anak_akun', self::KODE_BEBAN_KOREKSI)
             ->orderBy('kode_sub_anak_akun')
             ->get();
     }
@@ -139,6 +155,18 @@ class PelunasanPenjualan extends Page
         $akun = $this->akunKasList->firstWhere('id', $akunId);
 
         return $akun && in_array($akun->kode_sub_anak_akun, self::KODE_KAS_TUNAI, true);
+    }
+
+    /** Apakah akun (by id) adalah Beban Koreksi (5499.1)? */
+    public function isBebanKoreksi(?int $akunId): bool
+    {
+        if (! $akunId) {
+            return false;
+        }
+
+        $akun = $this->akunSplitList->firstWhere('id', $akunId);
+
+        return $akun && $akun->kode_sub_anak_akun === self::KODE_BEBAN_KOREKSI;
     }
 
     public function pilihNota(int $id): void
@@ -309,20 +337,27 @@ class PelunasanPenjualan extends Page
         // ── SPLIT ────────────────────────────────────────────────────────────
         $isTunaiA = $this->isKasTunai($this->akun_split_a_id);
         $isTunaiB = $this->isKasTunai($this->akun_split_b_id);
+        $isBebanA = $this->isBebanKoreksi($this->akun_split_a_id);
+        $isBebanB = $this->isBebanKoreksi($this->akun_split_b_id);
 
-        // Hitung nominal tunai dan transfer dari dua slot
+        // Hitung nominal tunai, transfer, dan beban dari dua slot
         $nominalTunai    = 0;
         $nominalTransfer = 0;
+        $nominalBeban    = 0;
         $rekId           = null;
 
-        if ($isTunaiA) {
+        if ($isBebanA) {
+            $nominalBeban += $this->nominal_split_a;
+        } elseif ($isTunaiA) {
             $nominalTunai += $this->nominal_split_a;
         } else {
             $nominalTransfer += $this->nominal_split_a;
             $rekId = $this->getRekeningUntukAkun($this->akun_split_a_id)?->id;
         }
 
-        if ($isTunaiB) {
+        if ($isBebanB) {
+            $nominalBeban += $this->nominal_split_b;
+        } elseif ($isTunaiB) {
             $nominalTunai += $this->nominal_split_b;
         } else {
             $nominalTransfer += $this->nominal_split_b;
@@ -333,6 +368,7 @@ class PelunasanPenjualan extends Page
             'metode_pembayaran'      => PenjualanPelunasanService::METODE_CAMPUR,
             'nominal_tunai'          => $nominalTunai,
             'nominal_transfer'       => $nominalTransfer,
+            'nominal_beban'          => $nominalBeban,
             'rekening_perusahaan_id' => $rekId,
         ]);
     }
@@ -342,6 +378,7 @@ class PelunasanPenjualan extends Page
         return [
             'notaResults'      => $this->notaResults,
             'akunKasList'      => $this->akunKasList,
+            'akunSplitList'    => $this->akunSplitList,
             'rekeningPerSubAkun' => $this->rekeningPerSubAkun,
             'rekeningPerusahaan' => $this->rekeningPerusahaan,
             'selectedBank'     => $this->selectedBank,

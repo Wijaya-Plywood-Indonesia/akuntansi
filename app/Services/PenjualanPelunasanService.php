@@ -96,7 +96,7 @@ class PenjualanPelunasanService
         $metode = $payload['metode_pembayaran'] ?? self::METODE_TUNAI;
 
         $nominal = $metode === self::METODE_CAMPUR
-            ? (int) ($payload['nominal_tunai'] ?? 0) + (int) ($payload['nominal_transfer'] ?? 0)
+            ? (int) ($payload['nominal_tunai'] ?? 0) + (int) ($payload['nominal_transfer'] ?? 0) + (int) ($payload['nominal_beban'] ?? 0)
             : (int) ($payload['nominal'] ?? 0);
 
         return DB::transaction(function () use ($penjualan, $payload, $metode, $nominal) {
@@ -139,26 +139,27 @@ class PenjualanPelunasanService
                 ? RekeningPerusahaan::find($payload['rekening_perusahaan_id'])
                 : null;
 
-            if (in_array($metode, [self::METODE_TRANSFER, self::METODE_CAMPUR], true) && ! $rekening) {
-                throw new InvalidArgumentException('Rekening perusahaan wajib dipilih untuk pembayaran transfer.');
-            }
-
             $nominalTunaiCampur = 0;
             $nominalTransferCampur = 0;
+            $nominalBebanCampur = 0;
 
             if ($metode === self::METODE_CAMPUR) {
                 $nominalTunaiCampur = (int) ($payload['nominal_tunai'] ?? 0);
                 $nominalTransferCampur = (int) ($payload['nominal_transfer'] ?? 0);
+                $nominalBebanCampur = (int) ($payload['nominal_beban'] ?? 0);
 
-                if ($nominalTunaiCampur <= 0 || $nominalTransferCampur <= 0) {
+                $activeCount = ($nominalTunaiCampur > 0 ? 1 : 0)
+                    + ($nominalTransferCampur > 0 ? 1 : 0)
+                    + ($nominalBebanCampur > 0 ? 1 : 0);
+
+                if ($activeCount < 2) {
                     throw new InvalidArgumentException(
-                        'Untuk metode Tunai & Transfer, nominal tunai dan nominal transfer harus sama-sama lebih dari 0. '.
-                        'Kalau salah satunya 0, gunakan metode Tunai atau Transfer saja.'
+                        'Untuk metode Split, minimal 2 slot pembayaran harus diisi lebih dari 0.'
                     );
                 }
 
-                if (($nominalTunaiCampur + $nominalTransferCampur) !== $nominal) {
-                    throw new InvalidArgumentException('Nominal tunai + nominal transfer tidak sama dengan total nominal pelunasan.');
+                if (($nominalTunaiCampur + $nominalTransferCampur + $nominalBebanCampur) !== $nominal) {
+                    throw new InvalidArgumentException('Total nominal split tidak sama dengan total nominal pelunasan.');
                 }
             }
 
@@ -177,6 +178,16 @@ class PenjualanPelunasanService
             $nota->bayar = (int) $nota->bayar + $nominal;
             $nota->bayar_tunai = (int) $nota->bayar_tunai + $tambahTunai;
             $nota->bayar_transfer = (int) $nota->bayar_transfer + $tambahTransfer;
+
+            $nota->metode_pembayaran = match ($metode) {
+                self::METODE_TUNAI => self::METODE_TUNAI,
+                self::METODE_TRANSFER => self::METODE_TRANSFER,
+                self::METODE_CAMPUR => match (true) {
+                    $nominalTunaiCampur > 0 && $nominalTransferCampur > 0 => self::METODE_CAMPUR,
+                    $nominalTransferCampur > 0 => self::METODE_TRANSFER,
+                    default => self::METODE_TUNAI,
+                },
+            };
 
             if ($rekening) {
                 $nota->bank = $rekening->nama_bank;
@@ -224,6 +235,7 @@ class PenjualanPelunasanService
                     rekening: $rekening,
                     dpAwal: $dpAwal,
                     tglTransaksi: $tglTransaksi,
+                    nominalBeban: (float) $nominalBebanCampur,
                 ),
             };
 
