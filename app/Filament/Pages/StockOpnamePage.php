@@ -594,6 +594,51 @@ class StockOpnamePage extends Page implements HasForms
     }
 
     /* =========================
+     |  HAPUS DRAFT (khusus super admin)
+     ========================= */
+
+    public function hapusDraft(int $id): void
+    {
+        // Hanya super admin
+        if (! auth()->user()?->hasRole('super_admin')) {
+            Notification::make()->title('Anda tidak berhak menghapus opname')->danger()->send();
+            return;
+        }
+
+        $opname = StockOpname::find($id);
+
+        if (! $opname) {
+            Notification::make()->title('Opname tidak ditemukan')->danger()->send();
+            $this->refreshDaftarOpname();
+            return;
+        }
+
+        // Hanya draft yang boleh dihapus
+        if ($opname->status !== 'draft') {
+            Notification::make()->title('Hanya opname berstatus Draft yang bisa dihapus')->warning()->send();
+            return;
+        }
+
+        $noOpname = $opname->no_opname;
+
+        DB::transaction(function () use ($opname) {
+            $opname->details()->delete();
+            $opname->delete();
+        });
+
+        // Jika yang dihapus sedang dibuka di form, tutup
+        if ($this->opname?->id === $id) {
+            $this->reset(['opname', 'details', 'catatan_approval', 'tanggal_opname', 'catatan']);
+            $this->form->fill();
+        }
+
+        $this->refreshDaftarOpname();
+        $this->refreshRiwayatOpname();
+
+        Notification::make()->title("Draft {$noOpname} berhasil dihapus")->success()->send();
+    }
+
+    /* =========================
      |  BATAL
      ========================= */
 
