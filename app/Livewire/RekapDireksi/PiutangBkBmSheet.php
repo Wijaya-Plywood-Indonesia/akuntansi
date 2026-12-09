@@ -19,4 +19,9 @@ class PiutangBkBmSheet extends PiutangSheetBase
     {
         return ['1124', '1402.19', '1423.1', '1499.1'];
     }
+
+    protected function pasangPerAkun(): bool
+    {
+        return true;
+    }
 }
