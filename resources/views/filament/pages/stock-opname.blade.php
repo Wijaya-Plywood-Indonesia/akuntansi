@@ -105,17 +105,30 @@
                             {{ $row['created_by'] }}
                         </td>
                         <td class="px-4 py-3 text-center">
-                            <button
-                                wire:click="bukaOpname({{ $row['id'] }})"
-                                class="inline-flex items-center px-3 py-1.5 rounded-md text-sm font-medium bg-primary-600 hover:bg-primary-700 text-white transition-colors duration-150">
-                                @if ($row['status'] === 'menunggu')
-                                Review
-                                @elseif ($row['status'] === 'ditolak')
-                                Lihat
-                                @else
-                                Lanjutkan
+                            <div class="inline-flex items-center gap-2">
+                                <button
+                                    wire:click="bukaOpname({{ $row['id'] }})"
+                                    class="inline-flex items-center px-3 py-1.5 rounded-md text-sm font-medium bg-primary-600 hover:bg-primary-700 text-white transition-colors duration-150">
+                                    @if ($row['status'] === 'menunggu')
+                                    Review
+                                    @elseif ($row['status'] === 'ditolak')
+                                    Lihat
+                                    @else
+                                    Lanjutkan
+                                    @endif
+                                </button>
+
+                                {{-- Hapus: hanya Draft & hanya super_admin --}}
+                                @if ($row['status'] === 'draft' && auth()->user()?->hasRole('super_admin'))
+                                <button
+                                    type="button"
+                                    wire:click="hapusDraft({{ $row['id'] }})"
+                                    wire:confirm="Hapus draft {{ $row['no_opname'] }}? Data tidak bisa dikembalikan."
+                                    class="inline-flex items-center px-3 py-1.5 rounded-md text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors duration-150">
+                                    Hapus
+                                </button>
                                 @endif
-                            </button>
+                            </div>
                         </td>
                     </tr>
                     @endforeach
