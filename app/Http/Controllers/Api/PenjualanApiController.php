@@ -35,6 +35,7 @@ class PenjualanApiController extends Controller
 
         // 2. Validasi input
         $validated = $request->validate([
+            'akuntansi_id' => 'nullable|integer',
             'no_nota' => 'required|string|max:100',
             'tanggal' => 'required|date',
             'nama_customer' => 'required|string|max:255',
@@ -116,8 +117,14 @@ class PenjualanApiController extends Controller
                 $user = User::first();
                 $userId = $user ? $user->id : 1;
 
-                // Cek apakah penjualan dengan no_nota ini sudah ada (idempotent / update)
-                $penjualan = Penjualan::where('no_nota', $validated['no_nota'])->first();
+                // Cek apakah penjualan sudah ada (prioritaskan akuntansi_id jika ada agar tidak duplikat saat no_nota di-rename)
+                $penjualan = null;
+                if (!empty($validated['akuntansi_id'])) {
+                    $penjualan = Penjualan::find($validated['akuntansi_id']);
+                }
+                if (!$penjualan) {
+                    $penjualan = Penjualan::where('no_nota', $validated['no_nota'])->first();
+                }
 
                 // Normalize metode_pembayaran: Akuntansi hanya mengenal TUNAI atau TRANSFER.
                 // ERP bisa mengirim 'Tunai', 'Transfer', 'TUNAI', 'TRANSFER', atau nilai lain.
@@ -169,9 +176,19 @@ class PenjualanApiController extends Controller
                 ];
 
                 if ($penjualan) {
-                    // Re-sync: jangan timpa validated_by dan status_transaksi
-                    // yang sudah ada (agar data akuntansi yang sudah divalidasi tidak terhapus).
-                    unset($dataHeader['validated_by']);
+                    // Re-sync: hanya update detail barang dan informasi total/pembayaran.
+                    // Jangan timpa Informasi Nota (tanggal, no_nota, customer, alamat, keterangan)
+                    // maupun validated_by dan status_transaksi yang sudah divalidasi.
+                    unset(
+                        $dataHeader['no_nota'],
+                        $dataHeader['tanggal'],
+                        $dataHeader['nama_customer'],
+                        $dataHeader['pembeli_id'],
+                        $dataHeader['is_member'],
+                        $dataHeader['alamat'],
+                        $dataHeader['keterangan'],
+                        $dataHeader['validated_by']
+                    );
                     if ($penjualan->validated_by) {
                         unset($dataHeader['status_transaksi']);
                     }
