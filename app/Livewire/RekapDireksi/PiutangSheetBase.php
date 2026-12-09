@@ -44,6 +44,12 @@ abstract class PiutangSheetBase extends Component
         return 'd';
     }
 
+    /** Pelunasan tanpa pasangan dikurangkan dari piutang/hutang akun yang sama. */
+    protected function pasangPerAkun(): bool
+    {
+        return false;
+    }
+
     public function setMode(string $mode): void
     {
         $this->mode = $mode === RekapPiutangService::MODE_PERIODE
@@ -68,7 +74,7 @@ abstract class PiutangSheetBase extends Component
             'kata' => $this->sisiAwal() === 'k' ? 'hutang' : 'piutang',
             'mulai' => $dari,
             'akhir' => $sampai,
-            'hasil' => app(RekapPiutangService::class)->hitung($dari, $sampai, $this->mode, $this->sertakan(), $this->kecualikan(), $this->akun(), $this->sisiAwal()),
+            'hasil' => app(RekapPiutangService::class)->hitung($dari, $sampai, $this->mode, $this->sertakan(), $this->kecualikan(), $this->akun(), $this->sisiAwal(), $this->pasangPerAkun()),
         ]);
     }
 }
