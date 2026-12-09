@@ -37,6 +37,7 @@ class ReturnPenjualanApiController extends Controller
 
         // 2. Validasi input
         $validated = $request->validate([
+            'akuntansi_id' => 'nullable|integer',
             'no_retur' => 'required|string|max:100',
             'no_nota' => 'required|string|max:100',
             'penjualan_id_akuntansi' => 'nullable|integer',
@@ -137,8 +138,14 @@ class ReturnPenjualanApiController extends Controller
                 $user = User::first();
                 $userId = $user ? $user->id : 1;
 
-                // 2. Cek apakah retur dengan no_retur ini sudah ada (update / idempotent)
-                $returnHeader = ReturnPenjualan::where('no_retur', $validated['no_retur'])->first();
+                // 2. Cek apakah retur sudah ada (prioritaskan akuntansi_id agar tidak duplikat saat no_retur di-rename)
+                $returnHeader = null;
+                if (!empty($validated['akuntansi_id'])) {
+                    $returnHeader = ReturnPenjualan::find($validated['akuntansi_id']);
+                }
+                if (!$returnHeader) {
+                    $returnHeader = ReturnPenjualan::where('no_retur', $validated['no_retur'])->first();
+                }
 
                 // Siapkan data items untuk kalkulasi Buku Kitab
                 $itemsForCalc = [];
@@ -267,6 +274,18 @@ class ReturnPenjualanApiController extends Controller
                 ];
 
                 if ($returnHeader) {
+                    // Re-sync: hanya update detail barang dan informasi total/pembayaran,
+                    // jangan timpa Informasi Nota maupun validate_by yang sudah ada.
+                    unset(
+                        $dataHeader['no_retur'],
+                        $dataHeader['no_nota'],
+                        $dataHeader['tanggal'],
+                        $dataHeader['nama_customer'],
+                        $dataHeader['is_member'],
+                        $dataHeader['alamat'],
+                        $dataHeader['keterangan'],
+                        $dataHeader['validate_by']
+                    );
                     $returnHeader->update($dataHeader);
                     $returnHeader->details()->delete();
                 } else {
