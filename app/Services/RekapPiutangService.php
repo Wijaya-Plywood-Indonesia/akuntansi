@@ -92,6 +92,7 @@ class RekapPiutangService
                     'nota' => $this->rapikan($b->no_dokumen),
                     'nama' => $this->rapikan($b->nama),
                     'ket' => $this->ketPelunasan($b->keterangan) ?? ($akunKas[$b->jurnal] ?? null),
+                    'ref' => preg_match('/^\s*([a-z]{2,4}\s*\d{3,5}-\d{3,5})\s*\/\//iu', (string) $b->keterangan, $m) ? $this->normal($m[1]) : null,
                 ];
                 $grup[$kunci]['nota'] ??= trim((string) preg_replace('/\s+/u', ' ', (string) $b->no_dokumen));
                 $grup[$kunci]['nama'] ??= trim((string) $b->nama);
@@ -124,6 +125,20 @@ class RekapPiutangService
             }
         }
         $grup = $pecah;
+
+        // Pelunasan yang keterangannya menyebut nota asalnya ("bkl 1486-2901 // ..."): pasangkan ke nota itu.
+        if ($pasangPerAkun) {
+            foreach ($grup as $k => $g) {
+                if ($g['debit'] || count($g['kredit']) !== 1 || empty($g['kredit'][0]['ref'])) {
+                    continue;
+                }
+                $ref = $g['kredit'][0]['ref'];
+                if ($ref !== $k && isset($grup[$ref]) && $grup[$ref]['debit']) {
+                    $grup[$ref]['kredit'][] = $g['kredit'][0];
+                    unset($grup[$k]);
+                }
+            }
+        }
 
         // Pelunasan tanpa nota yang sama dengan piutangnya (mis. piutang berdokumen "piutang", lunasnya berdokumen
         // nota pembelian): cocokkan ke piutang pelanggan yang sama dengan nominal sama.
