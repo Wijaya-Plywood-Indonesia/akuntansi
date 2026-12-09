@@ -23,4 +23,9 @@ class HutangSheet extends PiutangSheetBase
     {
         return 'k';
     }
+
+    protected function pasangPerAkun(): bool
+    {
+        return true;
+    }
 }
