@@ -31,10 +31,20 @@
                         </span>
                     </div>
 
+                    {{-- Scrollable container for Daftar Nota --}}
+                    <div x-data="{ loadingMore: false }"
+                        @scroll.passive="
+                            if ($el.scrollTop + $el.clientHeight >= $el.scrollHeight - 120 && !loadingMore && $refs.sentinel?.dataset.hasMore === '1') {
+                                loadingMore = true;
+                                $wire.loadMore().finally(() => { loadingMore = false; });
+                            }
+                        "
+                        style="max-height: calc(100vh - 14rem); overflow-y: auto; overflow-x: auto;">
+
                     {{-- Desktop table --}}
-                    <div class="hidden md:block w-full overflow-x-auto">
+                    <div class="hidden md:block w-full">
                         <table class="w-full min-w-[640px] text-left border-collapse">
-                            <thead class="bg-gray-50/50 dark:bg-gray-800/50">
+                            <thead class="bg-gray-50/95 dark:bg-gray-800/95 sticky top-0 z-10 backdrop-blur-sm">
                                 <tr class="border-b border-gray-200 dark:border-gray-700">
                                     <th class="px-4 py-2 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
                                         No Nota</th>
@@ -174,6 +184,16 @@
                                 <span class="text-xs font-black uppercase">Tidak Ada Data</span>
                             </div>
                         @endforelse
+                    </div>
+
+                    <div x-ref="sentinel" data-has-more="{{ $this->hasMoreNota ? '1' : '0' }}"
+                        class="{{ $this->hasMoreNota ? 'py-4 text-center text-xs text-gray-400' : 'h-1' }}">
+                        @if ($this->hasMoreNota)
+                            <span wire:loading wire:target="loadMore">Memuat lebih banyak nota...</span>
+                            <span wire:loading.remove wire:target="loadMore">Scroll untuk memuat lebih banyak</span>
+                        @endif
+                    </div>
+
                     </div>
                 </div>
             </div>

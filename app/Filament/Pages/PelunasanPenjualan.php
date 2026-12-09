@@ -18,12 +18,9 @@ class PelunasanPenjualan extends Page
 {
     use HasPageShield;
 
-    /**
-     * Batas jumlah nota yang ditampilkan di daftar. Sebelumnya 20 sehingga
-     * nota lama yang belum lunas (mis. 9826) terpotong dan baru muncul
-     * kalau dicari. Naikkan angka ini kalau nota belum lunas makin banyak.
-     */
-    private const BATAS_DAFTAR_NOTA = 200;
+    private const PER_PAGE = 20;
+
+    public int $limit = self::PER_PAGE;
 
     protected static string|UnitEnum|null $navigationGroup = 'Transaksi';
 
@@ -82,11 +79,27 @@ class PelunasanPenjualan extends Page
     // ── Beban koreksi: akun 5499.1 (tersedia di mode SPLIT) ──────────────────
     private const KODE_BEBAN_KOREKSI = '5499.1';
 
+    public function updatedSearch(): void
+    {
+        $this->limit = self::PER_PAGE;
+    }
+
+    public function loadMore(): void
+    {
+        $this->limit += self::PER_PAGE;
+    }
+
     #[Computed]
     public function notaResults(): Collection
     {
         return app(PenjualanPelunasanService::class)
-            ->getBelumLunas($this->search, self::BATAS_DAFTAR_NOTA);
+            ->getBelumLunas($this->search, $this->limit);
+    }
+
+    #[Computed]
+    public function hasMoreNota(): bool
+    {
+        return $this->notaResults->count() >= $this->limit;
     }
 
     /** Semua SubAnakAkun 1101.x kecuali .0, diurutkan. */
