@@ -50,20 +50,20 @@
 
     {{-- Ringkasan --}}
     <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); align-items: start;">
-        <div class="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-4">
-            <div class="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">Sisa {{ $kata }}</div>
-            <div class="mt-1 text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-400">Rp {{ $rp($tot['sisa']) }}</div>
-            <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">{{ $tot['nota_belum'] }} nota belum lunas</div>
-        </div>
         <div class="rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-4">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Total {{ $kata }}</div>
             <div class="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">Rp {{ $rp($tot['piutang']) }}</div>
             <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">{{ $tot['nota'] }} nota</div>
         </div>
         <div class="rounded-xl bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 p-4">
-            <div class="text-[11px] font-semibold uppercase tracking-wide text-green-700 dark:text-green-400">Sudah dilunasi</div>
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-green-700 dark:text-green-400">Pelunasan</div>
             <div class="mt-1 text-2xl font-bold tabular-nums text-green-700 dark:text-green-400">Rp {{ $rp($tot['pelunasan']) }}</div>
             <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">{{ $mode === 'belum' ? 'sampai '.$akhir->format('d-m-Y') : 'dari nota pada rentang ini' }}</div>
+        </div>
+        <div class="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-4">
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">Sisa {{ $kata }}</div>
+            <div class="mt-1 text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-400">Rp {{ $rp($tot['sisa']) }}</div>
+            <div class="mt-2 text-xs text-gray-600 dark:text-gray-400">{{ $tot['nota_belum'] }} nota belum lunas</div>
         </div>
     </div>
 
