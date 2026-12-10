@@ -65,7 +65,11 @@
                     if (this.status === 'available' && !(i.qty > 0 || i.m3 > 0)) return false;
                     if (this.status === 'empty' && (i.qty > 0 || i.m3 > 0)) return false;
                     if (this.kategori !== 'all' && i.kategori !== this.kategori) return false;
-                    return tokens.every(t => i.h.includes(t) || i.hc.includes(t.replace(/[ .]/g, '')));
+                    // Kata 1 huruf (mis. s pada core s) harus cocok sebagai kata utuh,
+                    // bukan huruf di dalam kata lain (Basah mengandung s).
+                    return tokens.every(t => t.length === 1
+                        ? (' ' + i.h + ' ').includes(' ' + t + ' ')
+                        : (i.h.includes(t) || i.hc.includes(t.replace(/[ .]/g, ''))));
                 });
                 const k = this.sortBy, d = this.sortDir;
                 r = r.slice().sort((a, b) => {
