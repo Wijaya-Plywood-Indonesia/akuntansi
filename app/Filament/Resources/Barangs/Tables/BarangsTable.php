@@ -23,7 +23,6 @@ class BarangsTable
 
                 TextColumn::make('kode_barang')
                     ->label('Kode')
-                    ->searchable()
                     ->sortable()
                     ->copyable()
                     ->weight('bold')
@@ -31,20 +30,49 @@ class BarangsTable
 
                 // Pencarian: beberapa kata sekaligus (urutan bebas), "x" = "×", koma = titik,
                 // dan cari di nama maupun kode barang.
+                // Filament memecah pencarian per kata dan memanggil closure ini sekali per
+                // kata. Karena itu yang dipakai adalah frasa lengkap dari kotak pencarian:
+                //  - kata 1 huruf (mis. "s" pada "core s") harus cocok sebagai kata utuh,
+                //    bukan potongan huruf di dalam kata lain ("Basah" mengandung "s");
+                //  - kata 2 huruf atau lebih dicocokkan sebagai potongan teks.
                 TextColumn::make('nama_barang')
                     ->label('Nama Barang')
                     ->weight('bold')
-                    ->searchable(query: function (Builder $query, string $search): Builder {
+                    ->searchable(query: function (Builder $query, string $search) use ($table): Builder {
+                        $full = (string) ($table->getLivewire()->getTableSearch() ?? $search);
                         $norm = fn (string $t): string => str_replace(['×', '*', ','], ['x', 'x', '.'], mb_strtolower(trim($t)));
-                        $term = $norm($search);
+                        $esc = fn (string $t): string => str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $t);
+
+                        $term = $norm($full);
+                        $words = preg_split('/\s+/', $term, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                        if ($words === []) {
+                            return $query;
+                        }
+
                         $compact = str_replace([' ', '.'], '', $term);
                         $nama = "REPLACE(REPLACE(LOWER(nama_barang), '×', 'x'), ',', '.')";
                         $kode = "REPLACE(REPLACE(LOWER(kode_barang), '×', 'x'), ',', '.')";
 
-                        return $query
-                            ->orWhereRaw("{$nama} LIKE ?", ["%{$term}%"])
-                            ->orWhereRaw("{$kode} LIKE ?", ["%{$term}%"])
-                            ->orWhereRaw("REPLACE(REPLACE({$nama}, ' ', ''), '.', '') LIKE ?", ["%{$compact}%"]);
+                        return $query->orWhere(function (Builder $q) use ($words, $nama, $kode, $compact, $esc) {
+                            // Semua kata harus cocok (urutan bebas)
+                            $q->where(function (Builder $all) use ($words, $nama, $kode, $esc) {
+                                foreach ($words as $w) {
+                                    $all->where(function (Builder $one) use ($w, $nama, $kode, $esc) {
+                                        $e = $esc($w);
+                                        if (mb_strlen($w) <= 1) {
+                                            $one->whereRaw("CONCAT(' ', {$nama}, ' ') LIKE ?", ["% {$e} %"]);
+                                        } else {
+                                            $one->whereRaw("{$nama} LIKE ?", ["%{$e}%"])
+                                                ->orWhereRaw("{$kode} LIKE ?", ["%{$e}%"]);
+                                        }
+                                    });
+                                }
+                            });
+                            // Atau tanpa spasi/titik, mis. "veneercore18"
+                            if (mb_strlen($compact) > 1) {
+                                $q->orWhereRaw("REPLACE(REPLACE({$nama}, ' ', ''), '.', '') LIKE ?", ["%{$esc($compact)}%"]);
+                            }
+                        });
                     })
                     ->sortable()
                     ->wrap(),
@@ -86,16 +114,17 @@ class BarangsTable
                     ->alignment('center')
                     ->wrap()
                     ->description(fn ($record) => $record->subAnakAkun?->nama_sub_anak_akun)
-                    // Hanya cari di kode akun kalau kata yang diketik mengandung angka
-                    // (mis. 1402.8). Filament memecah pencarian per kata, jadi kata
-                    // seperti "s" tidak boleh ikut mencocokkan akun.
-                    ->searchable(query: function (Builder $query, string $search): Builder {
-                        if (! preg_match('/\d/', $search)) {
+                    // Kode akun hanya dicari kalau seluruh isi kotak pencarian berupa kode
+                    // (mis. 1402.8). Kata biasa/angka dari nama barang tidak boleh ikut
+                    // mencocokkan akun.
+                    ->searchable(query: function (Builder $query, string $search) use ($table): Builder {
+                        $full = trim((string) ($table->getLivewire()->getTableSearch() ?? $search));
+                        if (! preg_match('/^\d{3,}(\.\d+)?$/', $full)) {
                             return $query;
                         }
 
-                        return $query->orWhereHas('subAnakAkun', function (Builder $q) use ($search) {
-                            $q->where('kode_sub_anak_akun', 'like', "%{$search}%");
+                        return $query->orWhereHas('subAnakAkun', function (Builder $q) use ($full) {
+                            $q->where('kode_sub_anak_akun', 'like', "%{$full}%");
                         });
                     }),
 
