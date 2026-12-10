@@ -68,19 +68,14 @@
     @else
         {{-- Ringkasan: angka besar = sisa kas --}}
         <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); align-items: start;">
-            <div class="rounded-xl bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 p-4">
-                <div class="text-[11px] font-semibold uppercase tracking-wide text-green-700 dark:text-green-400">Total sisa kas</div>
-                <div class="mt-1 text-xl font-bold tabular-nums {{ $t['sisa'] < 0 ? 'text-red-700 dark:text-red-400' : 'text-green-700 dark:text-green-400' }}">Rp {{ $rp($t['sisa']) }}</div>
-                <div class="mt-2 space-y-0.5 text-xs text-gray-600 dark:text-gray-400">
-                    <div class="flex justify-between"><span>Saldo awal</span><span class="tabular-nums">Rp {{ $rp($t['awal']) }}</span></div>
-                    <div class="flex justify-between"><span>Masuk</span><span class="tabular-nums">Rp {{ $rp($t['masuk']) }}</span></div>
-                    <div class="flex justify-between"><span>Keluar</span><span class="tabular-nums">Rp {{ $rp($t['keluar']) }}</span></div>
-                </div>
-            </div>
-            @foreach ($akunTampil as $a)
-                <div class="rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-4">
-                    <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{{ $a['nama'] }}</div>
-                    <div class="mt-1 text-xl font-bold tabular-nums {{ $a['sisa'] < 0 ? 'text-red-700 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">Rp {{ $rp($a['sisa']) }}</div>
+            @php
+                $kartu = collect($akunTampil)->sortBy(fn ($x) => preg_match('/kas\s*utama/i', (string) $x['nama']) ? 0 : 1)->values();
+            @endphp
+            @foreach ($kartu as $a)
+                @php $utama = (bool) preg_match('/kas\s*utama/i', (string) $a['nama']); @endphp
+                <div class="rounded-xl {{ $utama ? 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800' : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700' }} p-4">
+                    <div class="text-[11px] font-semibold uppercase tracking-wide {{ $utama ? 'text-green-700 dark:text-green-400' : 'text-gray-500' }}">{{ $a['nama'] }}</div>
+                    <div class="mt-1 text-xl font-bold tabular-nums {{ $a['sisa'] < 0 ? 'text-red-700 dark:text-red-400' : ($utama ? 'text-green-700 dark:text-green-400' : 'text-gray-900 dark:text-white') }}">Rp {{ $rp($a['sisa']) }}</div>
                     <div class="mt-2 space-y-0.5 text-xs text-gray-600 dark:text-gray-400">
                         <div class="flex justify-between"><span>Saldo awal</span><span class="tabular-nums">Rp {{ $rp($a['awal']) }}</span></div>
                         <div class="flex justify-between"><span>Masuk</span><span class="tabular-nums">Rp {{ $rp($a['masuk']) }}</span></div>
@@ -91,6 +86,15 @@
                     </div>
                 </div>
             @endforeach
+            <div class="rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-4">
+                <div class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Total sisa kas</div>
+                <div class="mt-1 text-xl font-bold tabular-nums {{ $t['sisa'] < 0 ? 'text-red-700 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">Rp {{ $rp($t['sisa']) }}</div>
+                <div class="mt-2 space-y-0.5 text-xs text-gray-600 dark:text-gray-400">
+                    <div class="flex justify-between"><span>Saldo awal</span><span class="tabular-nums">Rp {{ $rp($t['awal']) }}</span></div>
+                    <div class="flex justify-between"><span>Masuk</span><span class="tabular-nums">Rp {{ $rp($t['masuk']) }}</span></div>
+                    <div class="flex justify-between"><span>Keluar</span><span class="tabular-nums">Rp {{ $rp($t['keluar']) }}</span></div>
+                </div>
+            </div>
         </div>
 
         @if (abs($t['pindah']) > 0.5)
