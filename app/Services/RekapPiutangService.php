@@ -175,20 +175,53 @@ class RekapPiutangService
                 $namaKr = $this->tanpaSpasi($kr['nama']);
                 $tujuan = null;
                 if ($namaKr !== '') {
+                    // Pelunasan yang nominalnya sama persis dengan satu baris piutang atas nama yang sama (keterangan tidak dipakai)
                     foreach ($grup as $k2 => $g2) {
-                        if ($k2 !== $k && $g2['debit'] && $this->tanpaSpasi($g2['nama']) === $namaKr && $sisaGrup($g2) > 0.5) {
-                            $tujuan = $k2;
-                            break;
+                        if ($k2 === $k || ! $g2['debit'] || $this->tanpaSpasi($g2['nama']) !== $namaKr || $sisaGrup($g2) < $kr['nilai'] - 0.5) {
+                            continue;
+                        }
+                        foreach ($g2['debit'] as $db) {
+                            if (abs($db['nilai'] - $kr['nilai']) < 0.5) {
+                                $grup[$k2]['kredit'][] = $kr;
+                                unset($grup[$k]);
+                                continue 3;
+                            }
                         }
                     }
                 }
-                if ($tujuan === null) {
+                if ($namaKr !== '') {
+                    // Alokasi urut (yang paling awal dulu) ke piutang atas nama yang sama; kalau pelunasan lebih besar
+                    // dari sisa satu nota, sisanya lanjut ke nota berikutnya supaya tidak ada nota yang jadi minus.
+                    $sisaKr = $kr['nilai'];
                     foreach ($grup as $k2 => $g2) {
-                        if ($k2 !== $k && $g2['debit'] && $this->tanpaSpasi($g2['nama']) === ''
-                            && $g2['debit'][0]['no_akun'] === $kr['no_akun'] && $sisaGrup($g2) > 0.5) {
-                            $tujuan = $k2;
+                        if ($sisaKr <= 0.5) {
                             break;
                         }
+                        if ($k2 === $k || ! $g2['debit'] || $this->tanpaSpasi($g2['nama']) !== $namaKr) {
+                            continue;
+                        }
+                        $ruang = $sisaGrup($g2);
+                        if ($ruang <= 0.5) {
+                            continue;
+                        }
+                        $bagian = min($ruang, $sisaKr);
+                        $grup[$k2]['kredit'][] = ['nilai' => $bagian] + $kr;
+                        $sisaKr -= $bagian;
+                    }
+                    if ($sisaKr < $kr['nilai'] - 0.5) {
+                        if ($sisaKr > 0.5) {
+                            $grup[$k]['kredit'][0]['nilai'] = $sisaKr; // sisa yang tidak punya tujuan tetap tampil sendiri
+                        } else {
+                            unset($grup[$k]);
+                        }
+                        continue;
+                    }
+                }
+                foreach ($grup as $k2 => $g2) {
+                    if ($k2 !== $k && $g2['debit'] && $this->tanpaSpasi($g2['nama']) === ''
+                        && $g2['debit'][0]['no_akun'] === $kr['no_akun'] && $sisaGrup($g2) > 0.5) {
+                        $tujuan = $k2;
+                        break;
                     }
                 }
                 if ($tujuan !== null) {
@@ -228,14 +261,45 @@ class RekapPiutangService
                 }
             }
 
-            $n = max(count($g['debit']), count($g['kredit']));
             $rows = [];
             $sisa = 0.0;
-            for ($i = 0; $i < $n; $i++) {
-                $d = $g['debit'][$i] ?? null;
-                $k = $g['kredit'][$i] ?? null;
-                $sisa += ($d['nilai'] ?? 0) - ($k['nilai'] ?? 0);
-                $rows[] = ['debit' => $d, 'kredit' => $k, 'sisa' => $sisa];
+            if ($pasangPerAkun) {
+                // Pasangkan per baris: nominal yang sama dulu, sisanya berurutan. Sisa tiap baris = piutang - pelunasan baris itu.
+                $debit = $g['debit'];
+                $kredit = $g['kredit'];
+                $pasang = array_fill(0, count($debit), null);
+                foreach ($kredit as $ki => $kr) {
+                    foreach ($debit as $di => $db) {
+                        if ($pasang[$di] === null && abs($db['nilai'] - $kr['nilai']) < 0.5) {
+                            $pasang[$di] = $ki;
+                            unset($kredit[$ki]);
+                            break;
+                        }
+                    }
+                }
+                $sisaKredit = array_values($kredit);
+                foreach ($debit as $di => $db) {
+                    $kr = null;
+                    if ($pasang[$di] !== null) {
+                        $kr = $g['kredit'][$pasang[$di]];
+                    } elseif ($sisaKredit) {
+                        $kr = array_shift($sisaKredit);
+                    }
+                    $rows[] = ['debit' => $db, 'kredit' => $kr, 'sisa' => $db['nilai'] - ($kr['nilai'] ?? 0)];
+                    $sisa += $db['nilai'] - ($kr['nilai'] ?? 0);
+                }
+                foreach ($sisaKredit as $kr) {
+                    $rows[] = ['debit' => null, 'kredit' => $kr, 'sisa' => -$kr['nilai']];
+                    $sisa -= $kr['nilai'];
+                }
+            } else {
+                $n = max(count($g['debit']), count($g['kredit']));
+                for ($i = 0; $i < $n; $i++) {
+                    $d = $g['debit'][$i] ?? null;
+                    $k = $g['kredit'][$i] ?? null;
+                    $sisa += ($d['nilai'] ?? 0) - ($k['nilai'] ?? 0);
+                    $rows[] = ['debit' => $d, 'kredit' => $k, 'sisa' => $sisa];
+                }
             }
 
             $sisaAkhir = abs($sisa) < 1 ? 0.0 : $sisa;

@@ -71,6 +71,7 @@ abstract class PiutangSheetBase extends Component
 
         return view('livewire.rekap-direksi.piutang-sj-sheet', [
             'judulSheet' => $this->judul(),
+            'perBaris' => $this->pasangPerAkun(),
             'kata' => $this->sisiAwal() === 'k' ? 'hutang' : 'piutang',
             'mulai' => $dari,
             'akhir' => $sampai,
