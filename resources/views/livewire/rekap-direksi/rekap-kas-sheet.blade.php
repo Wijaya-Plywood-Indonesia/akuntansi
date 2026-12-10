@@ -135,14 +135,15 @@
                 </thead>
                 <tbody>
                     @forelse ($hasil['rows'] as $r)
-                        <tr class="{{ $loop->odd ? 'rkd-odd' : 'rkd-even' }}">
+                        @php $pindah = ! empty($r['pindah']); @endphp
+                        <tr class="{{ $loop->odd ? 'rkd-odd' : 'rkd-even' }}" @if ($pindah) style="font-style:italic;" @endif>
                             <td class="px-3 py-2 text-xs whitespace-nowrap border-b border-gray-100 dark:border-gray-800">{{ \Carbon\Carbon::parse($r['tgl'])->format('d-m-y') }}</td>
-                            <td class="px-3 py-2 break-words leading-snug border-b border-gray-100 dark:border-gray-800">{{ $r['ket'] }}</td>
+                            <td class="px-3 py-2 break-words leading-snug border-b border-gray-100 dark:border-gray-800">{{ $r['ket'] }}@if ($pindah) <span class="text-[10px] not-italic font-semibold text-gray-500">(tidak dihitung masuk/keluar)</span>@endif</td>
                             @foreach ($akunTampil as $k => $a)
                                 @php $c = $r['kolom'][$k] ?? null; @endphp
                                 @if ($pasang)
-                                    <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap border-b border-l border-gray-100 dark:border-gray-800 font-medium text-green-700 dark:text-green-400">{{ $c && $c['masuk'] ? $rp($c['masuk']) : '' }}</td>
-                                    <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap border-b border-gray-100 dark:border-gray-800 font-medium text-red-700 dark:text-red-400">{{ $c && $c['keluar'] ? $rp($c['keluar']) : '' }}</td>
+                                    <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap border-b border-l border-gray-100 dark:border-gray-800 font-medium {{ $pindah ? 'text-gray-500 dark:text-gray-400' : 'text-green-700 dark:text-green-400' }}">{{ $c && $c['masuk'] ? $rp($c['masuk']) : '' }}</td>
+                                    <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap border-b border-gray-100 dark:border-gray-800 font-medium {{ $pindah ? 'text-gray-500 dark:text-gray-400' : 'text-red-700 dark:text-red-400' }}">{{ $c && $c['keluar'] ? $rp($c['keluar']) : '' }}</td>
                                 @else
                                     <td class="px-2 py-2 text-right tabular-nums whitespace-nowrap border-b border-l border-gray-100 dark:border-gray-800 font-medium">
                                         @if ($c && $c['masuk'])<div class="text-green-700 dark:text-green-400">{{ $rp($c['masuk']) }}</div>@endif
@@ -180,7 +181,7 @@
             @forelse ($hasil['rows'] as $r)
                 <div class="rkd-item">
                     <div class="text-[11px] text-gray-500">{{ $tglId($r['tgl']) }}</div>
-                    <div class="text-sm leading-snug text-gray-900 dark:text-gray-100 break-words">{{ $r['ket'] }}</div>
+                    <div class="text-sm leading-snug text-gray-900 dark:text-gray-100 break-words">{{ $r['ket'] }}@if (! empty($r['pindah'])) <span class="text-[10px] font-semibold text-gray-500">(tidak dihitung masuk/keluar)</span>@endif</div>
                     <div class="mt-1 space-y-0.5">
                         @foreach ($r['kolom'] as $k => $c)
                             @if ($c['masuk'])

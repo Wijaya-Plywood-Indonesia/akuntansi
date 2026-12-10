@@ -107,7 +107,8 @@
                         @php $kelas = $g['belum'] ? 'rkd-belum' : ($loop->odd ? 'rkd-odd' : 'rkd-even'); @endphp
                         @foreach ($g['rows'] as $r)
                             @php $d = $r['debit']; $k = $r['kredit']; @endphp
-                            <tr class="{{ $kelas }} align-top">
+                            @php $kelasBaris = ($perBaris ?? false) ? (abs($r['sisa']) >= 1 ? 'rkd-belum' : ($loop->parent->odd ? 'rkd-odd' : 'rkd-even')) : $kelas; @endphp
+                            <tr class="{{ $kelasBaris }} align-top">
                                 <td class="{{ $td }}">{{ $d['akun'] ?? '' }}</td>
                                 <td class="{{ $td }}">{{ $d ? $tgl($d['tgl']) : '' }}</td>
                                 <td class="{{ $td }}">{{ $d['no'] ?? '' }}</td>
@@ -122,7 +123,7 @@
                                 <td class="{{ $td }}">{{ $k['nama'] ?? '' }}</td>
                                 <td class="{{ $td }} text-gray-600 dark:text-gray-400">{{ $k['ket'] ?? '' }}</td>
                                 <td class="{{ $td }} text-right tabular-nums text-green-700 dark:text-green-400">{{ $k ? $rp($k['nilai']) : '' }}</td>
-                                <td class="{{ $td }} text-right tabular-nums font-bold {{ $loop->last && $g['belum'] ? 'text-amber-700 dark:text-amber-300' : '' }}">{{ $strip($r['sisa']) }}</td>
+                                <td class="{{ $td }} text-right tabular-nums font-bold {{ abs($r['sisa']) >= 1 ? 'text-amber-700 dark:text-amber-300' : '' }}">{{ $strip($r['sisa']) }}</td>
                             </tr>
                         @endforeach
                     @endforeach

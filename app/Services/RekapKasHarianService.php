@@ -55,6 +55,30 @@ class RekapKasHarianService
         $rowsSemua = [];
         foreach ($hasil['baris'] as $b) {
             if (isset($internal[(string) $b['jurnal']])) {
+                // Perpindahan antar kas/bank: tampil sebagai baris tersendiri, tidak dihitung masuk/keluar.
+                $kolomP = [];
+                $dari = [];
+                $ke = [];
+                foreach ($semua as $k) {
+                    $d = (float) ($b['kolom'][$k]['debit'] ?? 0);
+                    $c = (float) ($b['kolom'][$k]['kredit'] ?? 0);
+                    if ($d == 0 && $c == 0) {
+                        continue;
+                    }
+                    $kolomP[$k] = ['masuk' => $d, 'keluar' => $c];
+                    if ($c > $d) {
+                        $dari[] = $daftar[$k];
+                    } elseif ($d > $c) {
+                        $ke[] = $daftar[$k];
+                    }
+                }
+                if ($kolomP) {
+                    $rowsSemua[] = [
+                        'jurnal' => $b['jurnal'], 'tgl' => $b['tgl'], 'pindah' => true,
+                        'ket' => 'Pindah kas/bank: '.($dari ? implode(', ', $dari) : '-').' → '.($ke ? implode(', ', $ke) : '-'),
+                        'kolom' => $kolomP,
+                    ];
+                }
                 continue;
             }
             $kolom = [];
