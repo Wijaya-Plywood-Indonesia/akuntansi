@@ -1,171 +1,157 @@
 <x-filament::page>
-    {{-- Main Container dengan Alpine.js --}}
-    <div x-data="{
-        search: '',
-        filterStatus: 'available',
-        filterKategori: 'all',
-        items: @js($barangs->map(fn($barang) => [
-            'id' => $barang->id,
-            'nama' => $barang->nama_barang,
-            'satuan' => $barang->satuan?->nama_satuan ?? 'pcs',
-            'akun' => $barang->subAnakAkun?->kode_sub_anak_akun ?? '',
-            'kategori' => $barang->kategori?->nama_kategori ?? 'Tanpa Kategori',
-            'qty' => $stok[$barang->id]->stok ?? 0.0,
-            'm3' => $stok[$barang->id]->m3 ?? 0.0
-        ])),
-        kategoriList: @js($kategoris->push('Tanpa Kategori')->unique()->sort()->values()),
-        get filteredItems() {
-            return this.items.filter(item => {
-                const matchesSearch = item.nama.toLowerCase().includes(this.search.toLowerCase()) || 
-                                      item.akun.toLowerCase().includes(this.search.toLowerCase());
-                
-                const matchesStatus = this.filterStatus === 'all' || 
-                                      (this.filterStatus === 'available' && (item.qty > 0 || item.m3 > 0)) || 
-                                      (this.filterStatus === 'empty' && item.qty <= 0 && item.m3 <= 0);
-
-                const matchesKategori = this.filterKategori === 'all' || item.kategori === this.filterKategori;
-                                      
-                return matchesSearch && matchesStatus && matchesKategori;
-            });
-        },
-        countByKategori(kat) {
-            return this.items.filter(i => i.kategori === kat).length;
-        },
-        formatQty(val) {
-            return Number(val).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 6 });
-        },
-        formatM3(val) {
-            return Number(val).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 6 });
+    <style>
+        .sm-wrap { border: 1px solid rgba(128,128,128,.28); border-radius: .75rem; overflow: hidden; background: #fff; }
+        .dark .sm-wrap { background: #111827; border-color: rgba(255,255,255,.12); }
+        .sm-scroll { max-height: 72vh; overflow-y: auto; overflow-x: hidden; }
+        .sm-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .8rem; }
+        .sm-table th { position: sticky; top: 0; z-index: 2; background: #f3f4f6; color: #374151; text-align: left; padding: .55rem .75rem; font-size: .68rem; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid rgba(128,128,128,.3); cursor: pointer; user-select: none; white-space: nowrap; }
+        .dark .sm-table th { background: #1f2937; color: #e5e7eb; }
+        .sm-table td { padding: .5rem .75rem; border-bottom: 1px solid rgba(128,128,128,.14); vertical-align: middle; }
+        .sm-table tbody tr:nth-child(even) td { background: rgba(128,128,128,.06); }
+        .sm-table tbody tr:hover td { background: rgba(99,102,241,.10); }
+        .sm-num { text-align: right; font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+        .sm-nama { font-weight: 600; overflow-wrap: anywhere; }
+        .sm-muted { color: #6b7280; }
+        .dark .sm-muted { color: #9ca3af; }
+        .sm-ok { color: #059669; } .dark .sm-ok { color: #34d399; }
+        .sm-no { color: #e11d48; } .dark .sm-no { color: #fb7185; }
+        .sm-m3 { color: #d97706; } .dark .sm-m3 { color: #fbbf24; }
+        .sm-input, .sm-select { border: 1px solid rgba(128,128,128,.4); border-radius: .6rem; padding: .55rem .8rem; font-size: .9rem; background: #fff; color: #111827; outline: none; }
+        .dark .sm-input, .dark .sm-select { background: #0b1220; color: #f3f4f6; border-color: rgba(255,255,255,.2); }
+        .sm-input:focus, .sm-select:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.2); }
+        .sm-tab { padding: .4rem .8rem; border-radius: .5rem; font-size: .78rem; font-weight: 600; border: 1px solid rgba(128,128,128,.3); background: transparent; color: inherit; cursor: pointer; }
+        .sm-tab-on { background: #4f46e5; color: #fff; border-color: #4f46e5; }
+        .sm-btn { padding: .5rem 1rem; border-radius: .6rem; font-size: .8rem; font-weight: 600; border: 1px solid rgba(128,128,128,.4); background: transparent; color: inherit; cursor: pointer; }
+        @media (max-width: 768px) {
+            .sm-hide-sm { display: none; }
+            .sm-table td, .sm-table th { padding: .45rem .5rem; }
         }
-    }" class="space-y-4">
+    </style>
 
-        {{-- Minimal Search & Filter Bar --}}
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-xl p-3 shadow-sm">
-            
-            {{-- Live Search Input --}}
-            <div class="relative flex-grow max-w-md">
-                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400 dark:text-gray-500">
-                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                    </svg>
-                </div>
-                <input 
-                    type="text" 
-                    x-model="search" 
-                    placeholder="Cari nama barang atau no akun..." 
-                    class="w-full pl-9 pr-8 py-2 bg-gray-50/60 focus:bg-white dark:bg-gray-950/40 dark:focus:bg-gray-950 border border-gray-200 dark:border-gray-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl text-xs transition-all outline-none text-gray-700 dark:text-gray-300"
-                />
-                <button 
-                    x-show="search.length > 0" 
-                    @click="search = ''" 
-                    class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                >
-                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
+    <div class="space-y-3"
+        x-data="{
+            search: '',
+            status: 'available',
+            kategori: 'all',
+            sortBy: 'nama',
+            sortDir: 1,
+            limit: 100,
+            items: @js($barangs->map(fn($barang) => [
+                'id' => $barang->id,
+                'nama' => $barang->nama_barang,
+                'satuan' => $barang->satuan?->nama_satuan ?? 'pcs',
+                'akun' => $barang->subAnakAkun?->kode_sub_anak_akun ?? '',
+                'kategori' => $barang->kategori?->nama_kategori ?? 'Tanpa Kategori',
+                'qty' => (float) ($stok[$barang->id]->stok ?? 0.0),
+                'm3' => (float) ($stok[$barang->id]->m3 ?? 0.0),
+            ])->values()),
+            kategoriList: @js($kategoris->push('Tanpa Kategori')->unique()->sort()->values()),
+            norm(t) {
+                return String(t || '').toLowerCase().replace(/[×*]/g, 'x').replace(/,/g, '.').replace(/[^a-z0-9.]+/g, ' ').trim();
+            },
+            init() {
+                this.items.forEach(i => {
+                    i.h = this.norm(i.nama + ' ' + i.akun + ' ' + i.kategori);
+                    i.hc = i.h.replace(/[ .]/g, '');
+                });
+                this.$nextTick(() => this.$refs.cari && this.$refs.cari.focus());
+                this.$watch('search', () => this.limit = 100);
+                this.$watch('status', () => this.limit = 100);
+                this.$watch('kategori', () => this.limit = 100);
+            },
+            get hasil() {
+                const tokens = this.norm(this.search).split(' ').filter(Boolean);
+                let r = this.items.filter(i => {
+                    if (this.status === 'available' && !(i.qty > 0 || i.m3 > 0)) return false;
+                    if (this.status === 'empty' && (i.qty > 0 || i.m3 > 0)) return false;
+                    if (this.kategori !== 'all' && i.kategori !== this.kategori) return false;
+                    return tokens.every(t => i.h.includes(t) || i.hc.includes(t.replace(/[ .]/g, '')));
+                });
+                const k = this.sortBy, d = this.sortDir;
+                r = r.slice().sort((a, b) => {
+                    const x = a[k], y = b[k];
+                    if (typeof x === 'number') return (x - y) * d;
+                    return String(x).localeCompare(String(y), 'id', { numeric: true }) * d;
+                });
+                return r;
+            },
+            get tampil() { return this.hasil.slice(0, this.limit); },
+            urut(k) {
+                if (this.sortBy === k) { this.sortDir = -this.sortDir; } else { this.sortBy = k; this.sortDir = (k === 'qty' || k === 'm3') ? -1 : 1; }
+            },
+            panah(k) { return this.sortBy === k ? (this.sortDir === 1 ? ' ▲' : ' ▼') : ''; },
+            cnt(s) {
+                return this.items.filter(i => s === 'all' ? true : (s === 'available' ? (i.qty > 0 || i.m3 > 0) : !(i.qty > 0 || i.m3 > 0))).length;
+            },
+            fmt(v) { return Number(v).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 4 }); },
+            reset() { this.search = ''; this.kategori = 'all'; this.status = 'available'; this.$refs.cari.focus(); }
+        }">
 
-            {{-- Dynamic Tabs for Status Filtering --}}
-            <div class="flex bg-gray-100/80 dark:bg-gray-950/60 p-1 rounded-xl border border-gray-200/50 dark:border-gray-800/80 self-start sm:self-auto">
-                <button 
-                    @click="filterStatus = 'all'"
-                    :class="filterStatus === 'all' ? 'bg-white dark:bg-gray-900 shadow-sm text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'"
-                    class="px-3 py-1 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1.5"
-                >
-                    Semua
-                    <span class="bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded text-[9px] font-mono text-gray-600 dark:text-gray-300" x-text="items.length"></span>
-                </button>
-                <button 
-                    @click="filterStatus = 'available'"
-                    :class="filterStatus === 'available' ? 'bg-white dark:bg-gray-900 shadow-sm text-emerald-600 dark:text-emerald-400' : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'"
-                    class="px-3 py-1 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1.5"
-                >
-                    Tersedia
-                    <span class="bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 rounded text-[9px] font-mono text-emerald-600 dark:text-emerald-400" x-text="items.filter(i => i.qty > 0 || i.m3 > 0).length"></span>
-                </button>
-                <button 
-                    @click="filterStatus = 'empty'"
-                    :class="filterStatus === 'empty' ? 'bg-white dark:bg-gray-900 shadow-sm text-rose-600 dark:text-rose-400' : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'"
-                    class="px-3 py-1 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1.5"
-                >
-                    Habis
-                    <span class="bg-rose-50 dark:bg-rose-950/30 px-1.5 py-0.5 rounded text-[9px] font-mono text-rose-600 dark:text-rose-400" x-text="items.filter(i => i.qty <= 0 && i.m3 <= 0).length"></span>
-                </button>
-            </div>
-
+        {{-- Pencarian + filter --}}
+        <div class="flex flex-wrap items-center gap-2">
+            <input x-ref="cari" type="search" x-model.debounce.150ms="search" class="sm-input" style="flex:1 1 280px; min-width:0;"
+                placeholder="Cari barang... contoh: 12m uty, veneer core 1.8, 1404.2" autocomplete="off">
+            <select x-model="kategori" class="sm-select">
+                <option value="all">Semua kategori</option>
+                <template x-for="k in kategoriList" :key="k"><option :value="k" x-text="k"></option></template>
+            </select>
+            <button type="button" class="sm-btn" @click="reset()">Reset</button>
         </div>
 
-        {{-- Category Filter Pills --}}
-        <div class="flex flex-wrap items-center gap-1.5 bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-xl p-2.5 shadow-sm">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 pl-1 pr-1">Kategori</span>
-
-            <button
-                @click="filterKategori = 'all'"
-                :class="filterKategori === 'all' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-gray-50 dark:bg-gray-950/40 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-800 hover:bg-gray-100 dark:hover:bg-gray-800'"
-                class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1.5"
-            >
-                Semua
-                <span
-                    :class="filterKategori === 'all' ? 'bg-white/20 text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-300'"
-                    class="px-1.5 py-0.5 rounded text-[9px] font-mono"
-                    x-text="items.length"
-                ></span>
-            </button>
-
-            <template x-for="kat in kategoriList" :key="kat">
-                <button
-                    @click="filterKategori = kat"
-                    :class="filterKategori === kat ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-gray-50 dark:bg-gray-950/40 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-800 hover:bg-gray-100 dark:hover:bg-gray-800'"
-                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1.5"
-                >
-                    <span x-text="kat"></span>
-                    <span
-                        :class="filterKategori === kat ? 'bg-white/20 text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-300'"
-                        class="px-1.5 py-0.5 rounded text-[9px] font-mono"
-                        x-text="countByKategori(kat)"
-                    ></span>
-                </button>
-            </template>
-        </div>
-
-        {{-- High Density Responsive Grid Table with Borders (Desktop: 5, Tablet: 4, Handphone: 3) --}}
-        <div class="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-0 border-t border-l border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden shadow-sm">
-            <template x-for="item in filteredItems" :key="item.id">
-                <div class="bg-white dark:bg-gray-900 border-r border-b border-gray-200 dark:border-gray-800 p-2.5 flex items-center justify-between gap-3 text-xs hover:bg-gray-50/50 dark:hover:bg-gray-950/30 transition-colors duration-150">
-                    
-                    {{-- Product Name and Account Code --}}
-                    <div class="min-w-0 pr-2">
-                        <span class="font-bold text-gray-800 dark:text-gray-200 block truncate text-xs" x-text="item.nama" :title="item.nama"></span>
-                        <div class="flex items-center gap-1 flex-wrap">
-                            <span class="text-[10px] text-gray-400 dark:text-gray-500 font-mono" x-text="item.akun"></span>
-                            <span class="text-[9px] font-semibold text-indigo-500 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-1 rounded" x-text="item.kategori"></span>
-                        </div>
-                    </div>
-                    
-                    {{-- Quantities and Units (Qty + M3) --}}
-                    <div class="text-right flex-shrink-0">
-                        <div>
-                            <span class="font-mono font-bold text-xs" :class="item.qty > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'" x-text="formatQty(item.qty)"></span>
-                            <span class="text-[9px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider" x-text="item.satuan"></span>
-                        </div>
-                        <div x-show="item.m3 != 0" class="mt-0.5">
-                            <span class="font-mono font-semibold text-[10px] text-amber-600 dark:text-amber-400" x-text="formatM3(item.m3)"></span>
-                            <span class="text-[9px] font-bold text-gray-400 dark:text-gray-500">m³</span>
-                        </div>
-                    </div>
-
-                </div>
-            </template>
-            
-            {{-- Empty Results State --}}
-            <div x-show="filteredItems.length === 0" class="col-span-full py-8 text-center bg-white dark:bg-gray-900 border-r border-b border-gray-200 dark:border-gray-800">
-                <svg class="w-8 h-8 mx-auto mb-2 text-gray-300 dark:text-gray-700" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 13.5h3.86a2.25 2.25 0 012.008 1.24l.885 1.77a2.25 2.25 0 002.007 1.24h1.98a2.25 2.25 0 002.007-1.24l.885-1.77a2.25 2.25 0 012.007-1.24h3.86m-18 0h18" />
-                </svg>
-                <p class="text-xs font-semibold text-gray-500 dark:text-gray-400">Tidak ada barang yang cocok dengan kriteria pencarian.</p>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-1.5">
+                <button type="button" class="sm-tab" :class="status === 'available' ? 'sm-tab-on' : ''" @click="status = 'available'">Tersedia <span x-text="'(' + cnt('available') + ')'"></span></button>
+                <button type="button" class="sm-tab" :class="status === 'empty' ? 'sm-tab-on' : ''" @click="status = 'empty'">Habis <span x-text="'(' + cnt('empty') + ')'"></span></button>
+                <button type="button" class="sm-tab" :class="status === 'all' ? 'sm-tab-on' : ''" @click="status = 'all'">Semua <span x-text="'(' + cnt('all') + ')'"></span></button>
+            </div>
+            <div class="text-xs sm-muted">
+                <span x-text="hasil.length.toLocaleString('id-ID')"></span> barang ditemukan
+                <template x-if="hasil.length > limit"><span> &middot; menampilkan <span x-text="limit"></span> teratas</span></template>
             </div>
         </div>
 
+        {{-- Daftar --}}
+        <div class="sm-wrap">
+            <div class="sm-scroll">
+                <table class="sm-table">
+                    <colgroup>
+                        <col>
+                        <col class="sm-hide-sm" style="width:16%">
+                        <col class="sm-hide-sm" style="width:9%">
+                        <col style="width:17%">
+                        <col style="width:14%">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th @click="urut('nama')">Nama barang<span x-text="panah('nama')"></span></th>
+                            <th class="sm-hide-sm" @click="urut('kategori')">Kategori<span x-text="panah('kategori')"></span></th>
+                            <th class="sm-hide-sm" @click="urut('akun')">Akun<span x-text="panah('akun')"></span></th>
+                            <th style="text-align:right" @click="urut('qty')">Stok<span x-text="panah('qty')"></span></th>
+                            <th style="text-align:right" @click="urut('m3')">m³<span x-text="panah('m3')"></span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="i in tampil" :key="i.id">
+                            <tr>
+                                <td class="sm-nama" x-text="i.nama"></td>
+                                <td class="sm-hide-sm sm-muted" x-text="i.kategori"></td>
+                                <td class="sm-hide-sm sm-muted" style="font-family:ui-monospace,monospace;font-size:.72rem" x-text="i.akun"></td>
+                                <td class="sm-num" :class="i.qty > 0 ? 'sm-ok' : 'sm-no'" style="font-weight:700">
+                                    <span x-text="fmt(i.qty)"></span> <span class="sm-muted" style="font-size:.65rem;font-weight:600;text-transform:uppercase" x-text="i.satuan"></span>
+                                </td>
+                                <td class="sm-num sm-m3" x-text="i.m3 != 0 ? fmt(i.m3) : ''"></td>
+                            </tr>
+                        </template>
+                        <tr x-show="hasil.length === 0">
+                            <td colspan="5" style="text-align:center;padding:2rem" class="sm-muted">Tidak ada barang yang cocok. Coba kata kunci lain, atau ubah filter Tersedia/Habis/Kategori.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div x-show="hasil.length > limit" class="text-center">
+            <button type="button" class="sm-btn" @click="limit += 200">Tampilkan 200 lagi</button>
+        </div>
     </div>
 </x-filament::page>

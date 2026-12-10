@@ -26,11 +26,26 @@ class BarangsTable
                     ->searchable()
                     ->sortable()
                     ->copyable()
-                    ->weight('bold'),
+                    ->weight('bold')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
+                // Pencarian: beberapa kata sekaligus (urutan bebas), "x" = "×", koma = titik,
+                // dan cari di nama maupun kode barang.
                 TextColumn::make('nama_barang')
                     ->label('Nama Barang')
-                    ->searchable()
+                    ->weight('bold')
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        $norm = fn (string $t): string => str_replace(['×', '*', ','], ['x', 'x', '.'], mb_strtolower(trim($t)));
+                        $term = $norm($search);
+                        $compact = str_replace([' ', '.'], '', $term);
+                        $nama = "REPLACE(REPLACE(LOWER(nama_barang), '×', 'x'), ',', '.')";
+                        $kode = "REPLACE(REPLACE(LOWER(kode_barang), '×', 'x'), ',', '.')";
+
+                        return $query
+                            ->orWhereRaw("{$nama} LIKE ?", ["%{$term}%"])
+                            ->orWhereRaw("{$kode} LIKE ?", ["%{$term}%"])
+                            ->orWhereRaw("REPLACE(REPLACE({$nama}, ' ', ''), '.', '') LIKE ?", ["%{$compact}%"]);
+                    })
                     ->sortable()
                     ->wrap(),
 
@@ -59,7 +74,8 @@ class BarangsTable
                 TextColumn::make('stok_minimum')
                     ->label('Stok Min')
                     ->badge()
-                    ->color(fn(int $state) => $state > 0 ? 'warning' : 'gray'),
+                    ->color(fn(int $state) => $state > 0 ? 'warning' : 'gray')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 // ── TAMPILAN AKUN PERSEDIAAN ────────────────────────────────
                 TextColumn::make('subAnakAkun.kode_sub_anak_akun')
@@ -70,7 +86,14 @@ class BarangsTable
                     ->alignment('center')
                     ->wrap()
                     ->description(fn ($record) => $record->subAnakAkun?->nama_sub_anak_akun)
+                    // Hanya cari di kode akun kalau kata yang diketik mengandung angka
+                    // (mis. 1402.8). Filament memecah pencarian per kata, jadi kata
+                    // seperti "s" tidak boleh ikut mencocokkan akun.
                     ->searchable(query: function (Builder $query, string $search): Builder {
+                        if (! preg_match('/\d/', $search)) {
+                            return $query;
+                        }
+
                         return $query->orWhereHas('subAnakAkun', function (Builder $q) use ($search) {
                             $q->where('kode_sub_anak_akun', 'like', "%{$search}%");
                         });
@@ -79,11 +102,6 @@ class BarangsTable
                 TextColumn::make('subAnakAkun.nama_sub_anak_akun')
                     ->label('Nama Akun Persediaan')
                     ->placeholder('—')
-                    ->searchable(query: function (Builder $query, string $search): Builder {
-                        return $query->orWhereHas('subAnakAkun', function (Builder $q) use ($search) {
-                            $q->where('nama_sub_anak_akun', 'like', "%{$search}%");
-                        });
-                    })
                     ->toggleable(isToggledHiddenByDefault: true),
 
                 // ── TAMPILAN AKUN PENDAPATAN ────────────────────────────────
@@ -110,7 +128,8 @@ class BarangsTable
                     ->label('Status')
                     ->boolean()
                     ->trueColor('success')
-                    ->falseColor('danger'),
+                    ->falseColor('danger')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('created_at')
                     ->label('Dibuat')
@@ -174,6 +193,8 @@ class BarangsTable
                     DeleteBulkAction::make(),
                 ]),
             ])
+            ->searchPlaceholder('Cari barang... contoh: 12m uty, veneer core 1.8, 1404.2')
+            ->searchDebounce('400ms')
             ->defaultSort('nama_barang');
     }
 }
