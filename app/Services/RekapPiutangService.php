@@ -302,13 +302,36 @@ class RekapPiutangService
                 }
             }
 
+            $piutang = array_sum(array_column($g['debit'], 'nilai'));
+            $pelunasan = array_sum(array_column($g['kredit'], 'nilai'));
+
+            // Tab Hutang / Piutang BK BM, mode "Sesuai tanggal": hanya baris yang piutang atau pelunasannya
+            // terjadi pada rentang tanggal; baris lama yang tidak ada kejadian di rentang tidak ikut tampil.
+            if ($pasangPerAkun && $mode === self::MODE_PERIODE) {
+                $d1 = $dari->format('Y-m-d');
+                $d2 = $sampai->format('Y-m-d');
+                $rows = array_values(array_filter($rows, function ($r) use ($d1, $d2) {
+                    foreach ([$r['debit'], $r['kredit']] as $e) {
+                        if ($e && $e['tgl'] >= $d1 && $e['tgl'] <= $d2) {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                }));
+                if (! $rows) {
+                    continue;
+                }
+                $piutang = array_sum(array_map(fn ($r) => $r['debit']['nilai'] ?? 0, $rows));
+                $pelunasan = array_sum(array_map(fn ($r) => $r['kredit']['nilai'] ?? 0, $rows));
+                $sisa = array_sum(array_column($rows, 'sisa'));
+            }
+
             $sisaAkhir = abs($sisa) < 1 ? 0.0 : $sisa;
             if ($mode === self::MODE_BELUM && $sisaAkhir == 0.0) {
                 continue;
             }
 
-            $piutang = array_sum(array_column($g['debit'], 'nilai'));
-            $pelunasan = array_sum(array_column($g['kredit'], 'nilai'));
             $total['piutang'] += $piutang;
             $total['pelunasan'] += $pelunasan;
             $total['sisa'] += $sisaAkhir;

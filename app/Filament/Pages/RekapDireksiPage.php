@@ -12,7 +12,12 @@ class RekapDireksiPage extends Page
 {
     use HasPageShield;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Jurnal & Akuntansi';
+    // Tanpa grup + urutan paling kecil = tampil di baris paling atas menu samping.
+    protected static string|UnitEnum|null $navigationGroup = null;
+
+    protected static ?int $navigationSort = -100;
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-presentation-chart-bar';
 
     protected string $view = 'filament.pages.rekap-direksi-page';
 
