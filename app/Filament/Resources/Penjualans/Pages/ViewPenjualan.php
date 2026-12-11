@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Penjualans\Pages;
 
+use App\Filament\Pages\PelunasanPenjualan;
 use App\Filament\Resources\Penjualans\Actions\BatalkanPenjualanAction;
 use App\Filament\Resources\Penjualans\PenjualanResource;
 use App\Models\JurnalPembantuHeader;
@@ -9,6 +10,7 @@ use App\Models\JurnalUmum;
 use App\Models\Penjualan;
 use App\Services\JurnalBalikService;
 use App\Services\JurnalPenjualanTriplekService;
+use App\Services\PenjualanPelunasanService;
 use App\Services\Penjualans\SyncPenjualanService;
 use App\Services\StokPenyesuaianService;
 use Filament\Actions\Action;
@@ -62,6 +64,13 @@ class ViewPenjualan extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('pelunasan')
+                ->label('Pelunasan')
+                ->icon('heroicon-o-credit-card')
+                ->color('primary')
+                ->visible(fn ($record) => app(PenjualanPelunasanService::class)->bisaDilunasi($record))
+                ->url(fn ($record) => PelunasanPenjualan::getUrl(['penjualan_id' => $record->id])),
+
             // ✅ ACTION: VALIDASI TRANSAKSI
             Action::make('validasi_transaksi')
                 ->label('Validasi Transaksi')
