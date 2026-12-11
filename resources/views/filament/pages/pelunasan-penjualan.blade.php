@@ -200,7 +200,8 @@
 
             {{-- RIGHT: PANEL PELUNASAN --}}
             <div class="w-full xl:w-[40%] order-2">
-                <div class="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 shadow-lg flex flex-col overflow-hidden sticky top-4"
+                <div wire:key="pelunasan-panel-{{ $selectedNota?->id ?? 'none' }}-{{ $selectedNota?->bayar ?? 0 }}"
+                    class="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 shadow-lg flex flex-col overflow-hidden sticky top-4"
                     x-data="{
                         sisa: {{ $this->getSisa() }},
                         mode: @entangle('mode_ui'),
@@ -409,12 +410,6 @@
                                                     x-text="akanLunas ? 'LUNAS ✓' : format(sisaSetelah)">
                                                 </span>
                                             </div>
-
-                                            <template x-if="!akanLunas && totalInput > 0">
-                                                <p class="text-[10px] font-semibold text-red-500 ml-1 pt-0.5">
-                                                    Nominal harus pas menutup sisa tagihan. Tidak bisa dicicil.
-                                                </p>
-                                            </template>
                                         </div>
                                     </div>
 
@@ -567,11 +562,6 @@
                                                     x-text="akanLunas ? 'LUNAS ✓' : format(sisaSetelah)">
                                                 </span>
                                             </div>
-                                            <template x-if="!akanLunas && totalInput > 0">
-                                                <p class="text-[10px] font-semibold text-red-500 ml-1 pt-0.5">
-                                                    Total A + B harus pas menutup sisa tagihan.
-                                                </p>
-                                            </template>
                                         </div>
                                     </div>
                                 @endif
@@ -602,9 +592,9 @@
                         {{-- ACTION --}}
                         <div class="p-4 border-t border-gray-100 dark:border-gray-800 bg-gray-50/20">
                             <div class="flex gap-2">
-                                <button :disabled="!akanLunas"
+                                <button :disabled="totalInput <= 0 || totalInput > sisa"
                                     @click="
-                                        if (!akanLunas) return;
+                                        if (totalInput <= 0 || totalInput > sisa) return;
                                         if (mode === 'PELUNASAN') {
                                             $wire.set('nominal', nominal);
                                         } else {
@@ -613,7 +603,7 @@
                                         }
                                         $wire.simpanPelunasan();
                                     "
-                                    :class="akanLunas ? '' : 'opacity-40 cursor-not-allowed pointer-events-none'"
+                                    :class="(totalInput > 0 && totalInput <= sisa) ? '' : 'opacity-40 cursor-not-allowed pointer-events-none'"
                                     class="flex-grow py-2.5 btn-primary text-white rounded-lg font-bold text-sm active:translate-y-0.5 transition-all tracking-wide">
                                     Simpan Pelunasan
                                 </button>

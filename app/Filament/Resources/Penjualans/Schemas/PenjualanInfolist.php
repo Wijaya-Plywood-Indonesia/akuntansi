@@ -34,16 +34,6 @@ class PenjualanInfolist
                             ->label('Alamat')
                             ->placeholder('-')
                             ->color('gray'),
-
-                        TextEntry::make('is_member')
-                            ->label('Status Pelanggan')
-                            ->formatStateUsing(fn (bool $state) => $state ? 'Dia Member' : 'Reguler')
-                            ->color('gray'),
-
-                        TextEntry::make('keterangan')
-                            ->placeholder('Tidak Ada Catatan')
-                            ->label('Keterangan Nota')
-                            ->color('gray'),
                     ]),
 
                 Section::make('Pembayaran')
@@ -104,6 +94,31 @@ class PenjualanInfolist
                             ->formatStateUsing(fn ($state) => (float) $state > 0 ? 'Rp ' . number_format((float) $state, 2, ',', '.') : 'Rp -')
                             ->weight(FontWeight::Bold)
                             ->color(fn ($state) => (float) $state > 0 ? 'danger' : 'success'),
+                    ]),
+
+                Section::make('Data Lain-Lain')
+                    ->columns(3)
+                    ->collapsed()
+                    ->schema([
+                        TextEntry::make('kendaraan')
+                            ->label('Kendaraan'),
+
+                        TextEntry::make('nama_sopir')
+                            ->label('Nama Sopir'),
+
+                        TextEntry::make('plat_kendaraan')
+                            ->placeholder('Belum Input NoPol')
+                            ->label('Nomor Polisi Kendaraan'),
+
+                        TextEntry::make('is_member')
+                            ->label('Status Pelanggan')
+                            ->formatStateUsing(fn (bool $state) => $state ? 'Dia Member' : 'Reguler')
+                            ->color('gray'),
+
+                        TextEntry::make('keterangan')
+                            ->placeholder('Tidak Ada Catatan')
+                            ->label('Keterangan Nota')
+                            ->color('gray'),
 
                         TextEntry::make('metode_pembayaran')
                             ->label('Metode')
@@ -118,21 +133,6 @@ class PenjualanInfolist
                             ->label('Keterangan Pembayaran')
                             ->placeholder('Tidak Ada Catatan')
                             ->color('gray'),
-                    ]),
-
-                Section::make('Pengiriman')
-                    ->columns(3)
-                    ->schema([
-                        TextEntry::make('kendaraan')
-                            ->label('Kendaraan'),
-
-                        TextEntry::make('nama_sopir')
-                            ->label('Nama Sopir'),
-
-                        TextEntry::make('plat_kendaraan')
-                            ->placeholder('Belum Input NoPol')
-                            ->label('Nomor Polisi Kendaraan'),
-
                     ]),
 
                 Section::make('Metadata')
