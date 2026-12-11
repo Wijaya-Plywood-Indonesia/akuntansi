@@ -288,8 +288,28 @@ class RekapPiutangService
                     $rows[] = ['debit' => $db, 'kredit' => $kr, 'sisa' => $db['nilai'] - ($kr['nilai'] ?? 0)];
                     $sisa += $db['nilai'] - ($kr['nilai'] ?? 0);
                 }
+                $berjalan = []; // sisa berjalan per baris piutang
+                foreach ($rows as $ri => $rw) {
+                    $berjalan[$ri] = $rw['sisa'];
+                }
+                foreach ($rows as $ri => $rw) {
+                    $rows[$ri]['efek'] = $rw['sisa'];
+                }
                 foreach ($sisaKredit as $kr) {
-                    $rows[] = ['debit' => null, 'kredit' => $kr, 'sisa' => -$kr['nilai']];
+                    // Pelunasan tambahan: dikurangkan dari sisa terakhir baris piutang, tampil sebagai sisa berjalan.
+                    $target = null;
+                    foreach ($berjalan as $ri => $v) {
+                        if ($rows[$ri]['debit'] && $v > 0.5) {
+                            $target = $ri;
+                        }
+                    }
+                    if ($target !== null) {
+                        $berjalan[$target] -= min($berjalan[$target], $kr['nilai']);
+                        $tampil = $berjalan[$target];
+                    } else {
+                        $tampil = -$kr['nilai'];
+                    }
+                    $rows[] = ['debit' => null, 'kredit' => $kr, 'sisa' => $tampil, 'efek' => -$kr['nilai']];
                     $sisa -= $kr['nilai'];
                 }
             } else {
@@ -324,7 +344,7 @@ class RekapPiutangService
                 }
                 $piutang = array_sum(array_map(fn ($r) => $r['debit']['nilai'] ?? 0, $rows));
                 $pelunasan = array_sum(array_map(fn ($r) => $r['kredit']['nilai'] ?? 0, $rows));
-                $sisa = array_sum(array_column($rows, 'sisa'));
+                $sisa = array_sum(array_map(fn ($r) => $r['efek'] ?? $r['sisa'], $rows));
             }
 
             $sisaAkhir = abs($sisa) < 1 ? 0.0 : $sisa;
