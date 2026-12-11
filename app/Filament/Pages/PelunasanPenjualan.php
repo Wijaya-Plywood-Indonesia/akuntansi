@@ -71,6 +71,7 @@ class PelunasanPenjualan extends Page
 
     protected $queryString = [
         'search' => ['except' => ''],
+        'penjualan_id' => ['except' => null],
     ];
 
     // ── Kas tunai: akun 1101.1 dan 1101.2 (tidak punya RekeningPerusahaan) ──
@@ -78,6 +79,15 @@ class PelunasanPenjualan extends Page
 
     // ── Beban koreksi: akun 5499.1 (tersedia di mode SPLIT) ──────────────────
     private const KODE_BEBAN_KOREKSI = '5499.1';
+
+    public function mount(): void
+    {
+        $penjualanId = request()->integer('penjualan_id');
+
+        if ($penjualanId > 0) {
+            $this->pilihNota($penjualanId);
+        }
+    }
 
     public function updatedSearch(): void
     {
@@ -210,7 +220,7 @@ class PelunasanPenjualan extends Page
 
         $this->penjualan_id = $id;
         $this->selectedNota = $nota;
-        $this->nominal = $service->sisaTagihan($nota);
+        $this->nominal = 0;
         $this->nominal_tunai = 0;
         $this->nominal_transfer = 0;
         $this->nominal_split_a = 0;

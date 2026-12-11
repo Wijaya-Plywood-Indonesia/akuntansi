@@ -121,19 +121,19 @@ class PenjualanPelunasanService
                 throw new InvalidArgumentException('Nominal pelunasan harus lebih dari 0.');
             }
 
-            // Pelunasan wajib sekaligus penuh (tidak bisa dicicil/parsial),
-            // berlaku untuk semua jenis transaksi (COD maupun DP). Nominal
-            // harus pas menutup sisa tagihan, tidak boleh kurang atau lebih.
-            if ($nominal !== $sisa) {
+            // Pelunasan boleh dicicil (parsial) maupun sekaligus penuh,
+            // tetapi tidak boleh melebihi sisa tagihan.
+            if ($nominal > $sisa) {
                 throw new InvalidArgumentException(
-                    'Nominal pelunasan harus pas melunasi sisa tagihan (sisa: Rp '.number_format($sisa).'), tidak bisa dicicil.'
+                    'Nominal pelunasan tidak boleh melebihi sisa tagihan (sisa: Rp '.number_format($sisa).').'
                 );
             }
 
-            // DP awal = jumlah yang sudah dibayar SEBELUM pelunasan ini (uang
-            // muka yang diterima saat nota dibuat). Diambil sebelum $nota->bayar
-            // diupdate di bawah, karena DP selalu lunas sekaligus.
-            $dpAwal = $nota->jenis_transaksi === 'DP' ? (int) $nota->bayar : null;
+            // DP awal = jumlah yang sudah dibayar SEBELUM pelunasan pertama
+            // (uang muka yang diterima saat nota dibuat).
+            $dpAwal = $nota->jenis_transaksi === 'DP' && $nota->status_transaksi === 'DP'
+                ? (int) $nota->bayar
+                : null;
 
             $rekening = ! empty($payload['rekening_perusahaan_id'])
                 ? RekeningPerusahaan::find($payload['rekening_perusahaan_id'])
@@ -190,6 +190,7 @@ class PenjualanPelunasanService
             };
 
             if ($rekening) {
+                $nota->rekening_perusahaan_id = $rekening->id;
                 $nota->bank = $rekening->nama_bank;
                 $nota->no_rekening = $rekening->no_rekening;
             }
@@ -200,10 +201,10 @@ class PenjualanPelunasanService
                 );
             }
 
-            // Karena nominal sudah divalidasi === $sisa di atas, setelah baris
-            // ini nota->bayar pasti >= nota->total, jadi selalu jadi LUNAS.
-            if ((int) $nota->bayar >= (int) $nota->total) {
+            if ($this->sisaTagihan($nota) <= 0) {
                 $nota->status_transaksi = 'LUNAS';
+            } elseif ($nota->status_transaksi === 'DP') {
+                $nota->status_transaksi = 'PIUTANG';
             }
 
             $nota->validated_by = Auth::id();
