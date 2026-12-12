@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Penjualans\Pages;
 use App\Filament\Pages\PelunasanPenjualan;
 use App\Filament\Resources\Penjualans\Actions\BatalkanPenjualanAction;
 use App\Filament\Resources\Penjualans\PenjualanResource;
+use App\Filament\Resources\Penjualans\RelationManagers\DetailsRelationManager;
 use App\Models\JurnalPembantuHeader;
 use App\Models\JurnalUmum;
 use App\Models\Penjualan;
@@ -16,6 +17,7 @@ use App\Services\StokPenyesuaianService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Support\Facades\DB;
@@ -360,6 +362,85 @@ class ViewPenjualan extends ViewRecord
                         ->body($pesanNotif)
                         ->warning()
                         ->send();
+                }),
+
+            Action::make('ubah_ppn')
+                ->label(fn ($record) => (float) ($record->ppn_persen ?? 0) > 0
+                    ? 'PPN: ON (' . (float) $record->ppn_persen . '%)'
+                    : 'PPN: OFF')
+                ->icon('heroicon-o-receipt-percent')
+                ->color(fn ($record) => (float) ($record->ppn_persen ?? 0) > 0 ? 'success' : 'gray')
+                ->visible(fn ($record) => $record->status_transaksi !== 'DIBATALKAN')
+                ->modalHeading('Ubah Pengaturan PPN')
+                ->modalSubmitActionLabel('Simpan')
+                ->form(fn ($record) => [
+                    Toggle::make('ppn_aktif')
+                        ->label('Aktifkan PPN')
+                        ->live()
+                        ->default((float) ($record->ppn_persen ?? 0) > 0),
+
+                    TextInput::make('ppn_persen')
+                        ->label('Persentase PPN (%)')
+                        ->numeric()
+                        ->minValue(0)
+                        ->maxValue(100)
+                        ->default((float) ($record->ppn_persen ?? 0) > 0 ? (float) $record->ppn_persen : 11)
+                        ->visible(fn ($get) => (bool) $get('ppn_aktif'))
+                        ->required(fn ($get) => (bool) $get('ppn_aktif')),
+                ])
+                ->action(function (array $data, $record) {
+                    try {
+                        $ppnAktif = (bool) ($data['ppn_aktif'] ?? false);
+                        $ppnPersen = $ppnAktif ? (float) ($data['ppn_persen'] ?? 11) : 0.0;
+
+                        DB::transaction(function () use ($record, $ppnPersen) {
+                            $record->update(['ppn_persen' => $ppnPersen]);
+
+                            $record->load('details');
+                            foreach ($record->details as $detail) {
+                                $subtotalBaru = DetailsRelationManager::hitungSubtotal(
+                                    $detail->harga_jual,
+                                    $detail->qty,
+                                    $detail->kubikasi,
+                                    $detail->hitung_dari,
+                                    $detail->potongan,
+                                    $ppnPersen,
+                                    $ppnPersen > 0
+                                );
+                                $detail->update(['subtotal' => $subtotalBaru]);
+                            }
+
+                            $totalBaru = SyncPenjualanService::calculateCurrentTotal($record->id);
+                            $terkunci = in_array($record->jenis_transaksi, self::JENIS_BAYAR_TERKUNCI, true);
+                            $bayar = (float) $record->bayar;
+                            $kembalian = $terkunci ? 0.0 : max(0.0, $bayar - $totalBaru);
+
+                            SyncPenjualanService::syncPenjualan($record->id, [
+                                'total' => $totalBaru,
+                                'bayar' => $bayar,
+                                'kembalian' => $kembalian,
+                                'keterangan' => $record->keterangan,
+                            ], filament()->auth()->id() ?? 1);
+                        });
+
+                        Notification::make()
+                            ->title($ppnPersen > 0 ? "PPN Diaktifkan ({$ppnPersen}%)" : 'PPN Dinonaktifkan (OFF)')
+                            ->success()
+                            ->send();
+
+                        return redirect(request()->header('Referer'));
+                    } catch (Throwable $e) {
+                        Log::error('[ViewPenjualan::ubah_ppn] Gagal mengubah PPN', [
+                            'penjualan_id' => $record->id,
+                            'error' => $e->getMessage(),
+                        ]);
+
+                        Notification::make()
+                            ->title('Gagal Mengubah PPN')
+                            ->body($e->getMessage())
+                            ->danger()
+                            ->send();
+                    }
                 }),
 
             Action::make('sinkronkan_data')

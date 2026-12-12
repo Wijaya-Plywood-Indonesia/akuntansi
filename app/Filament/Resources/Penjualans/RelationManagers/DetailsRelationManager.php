@@ -33,7 +33,7 @@ class DetailsRelationManager extends RelationManager
      * Subtotal mengikuti dasar hitung: Per M3 -> kubikasi, Per Qty -> qty.
      * Mendukung presisi DPP Excel saat transaksi menggunakan PPN ON (sama seperti di ERP).
      */
-    protected static function hitungSubtotal($hargaJual, $qty, $kubikasi, $hitungDari, $potongan, float $ppnPersen = 0, bool $pakaiPpn = false): float
+    public static function hitungSubtotal($hargaJual, $qty, $kubikasi, $hitungDari, $potongan, float $ppnPersen = 0, bool $pakaiPpn = false): float
     {
         $multiplier = ($hitungDari ?? 'qty') === 'm3'
             ? (float) $kubikasi
