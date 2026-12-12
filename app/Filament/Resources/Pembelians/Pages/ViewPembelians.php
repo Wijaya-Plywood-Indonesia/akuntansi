@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\Pembelians\Pages;
 
+use App\Filament\Pages\PelunasanPembelian;
 use App\Filament\Resources\Pembelians\PembeliansResource;
 use App\Models\Pembelian;
+use App\Services\PembelianPelunasanService;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Placeholder;
@@ -24,6 +26,13 @@ class ViewPembelians extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('pelunasan')
+                ->label('Pelunasan')
+                ->icon('heroicon-o-credit-card')
+                ->color('primary')
+                ->visible(fn (Pembelian $record) => app(PembelianPelunasanService::class)->bisaDilunasi($record))
+                ->url(fn (Pembelian $record) => PelunasanPembelian::getUrl(['pembelian_id' => $record->id])),
+
             Action::make('validasi_pembelian')
                 ->label('Validasi')
                 ->icon('heroicon-o-check-badge')

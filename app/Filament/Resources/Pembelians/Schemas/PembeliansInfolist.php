@@ -10,6 +10,7 @@ use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\FontWeight;
 use Filament\Support\Enums\Width;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
@@ -21,7 +22,25 @@ class PembeliansInfolist
         return $schema
             ->components([
                 // 
-                Section::make('Informasi Pembelian')
+                Section::make(fn ($record) => $record?->supplier_name ?? 'Informasi Pembelian')
+                    ->headerActions([
+                        Action::make('info_supplier')
+                            ->icon('heroicon-o-information-circle')
+                            ->iconButton()
+                            ->color('gray')
+                            ->tooltip('Detail Supplier')
+                            ->modalHeading(fn ($record) => $record?->supplier_name ?? 'Detail Supplier')
+                            ->modalWidth(Width::Medium)
+                            ->modalSubmitAction(false)
+                            ->modalCancelActionLabel('Tutup')
+                            ->modalContent(fn ($record) => new HtmlString(
+                                '<div class="space-y-3 text-sm">'
+                                . '<div><div class="font-medium text-gray-500 dark:text-gray-400">Telepon</div><div class="text-gray-900 dark:text-white">' . e($record?->supplier_phone ?: '-') . '</div></div>'
+                                . '<div><div class="font-medium text-gray-500 dark:text-gray-400">NPWP</div><div class="text-gray-900 dark:text-white">' . e($record?->supplier?->npwp ?: '-') . '</div></div>'
+                                . '<div><div class="font-medium text-gray-500 dark:text-gray-400">Alamat</div><div class="text-gray-900 dark:text-white">' . e($record?->supplier_address ?: '-') . '</div></div>'
+                                . '</div>'
+                            )),
+                    ])
                     ->schema([
                         TextEntry::make('nomor_nota')
                             ->label('Nomor Nota'),
@@ -29,53 +48,106 @@ class PembeliansInfolist
                         TextEntry::make('tanggal')
                             ->label('Tanggal')
                             ->date('d M Y'),
-
-                        TextEntry::make('supplier_name')
-                            ->label('Supplier'),
-
-                        TextEntry::make('supplier_phone')
-                            ->label('Telepon'),
-
-                        TextEntry::make('supplier.npwp')
-                            ->label('NPWP'),
-
-                        TextEntry::make('supplier_address')
-                            ->label('Alamat')
-                            ->columnSpanFull(),
-
-                        TextEntry::make('status')
-                            ->label('Status')
-                            ->badge()
-                            ->formatStateUsing(function ($record, $state) {
-                                // Jika belum ada validator, paksa ambil label 'Belum Diproses'
-                                if (empty($record->validated_by)) {
-                                    return Pembelian::labelStatus()[Pembelian::STATUS_DRAFT] ?? 'Belum Diproses';
-                                }
-
-                                // Jika sudah divalidasi, tampilkan status sesuai data di database
-                                return Pembelian::labelStatus()[$state] ?? $state;
-                            })
-                            ->color(function ($record, $state) {
-                                // Berikan warna abu-abu (gray) untuk status yang belum diproses
-                                if (empty($record->validated_by)) {
-                                    return 'gray';
-                                }
-
-                                // Gunakan warna dari helper model jika sudah divalidasi
-                                return Pembelian::warnaBadgeStatus()[$state] ?? 'gray';
-                            }),
-
-                        TextEntry::make('catatan')
-                            ->label('Catatan')
-                            ->columnSpanFull(),
-                        TextEntry::make('createdBy.name')
-                            ->label('Dibuat Oleh'),
-
-                        TextEntry::make('validatedBy.name')
-                            ->label('Divalidasi Oleh')
-                            ->placeholder('-'),
                     ])
                     ->columns(2),
+
+                Section::make('Pembayaran')
+                    ->columns(3)
+                    ->schema([
+                        TextEntry::make('grand_total')
+                            ->label('Total')
+                            ->money('IDR', locale: 'id_ID')
+                            ->weight(FontWeight::Bold),
+
+                        TextEntry::make('bayar_transfer')
+                            ->label('Transfer')
+                            ->state(fn ($record) => (float) $record->metodePembayarans
+                                ->where('payment_method', PembelianMetodePembayaran::METODE_TRANSFER)
+                                ->sum('amount'))
+                            ->money('IDR', locale: 'id_ID')
+                            ->weight(FontWeight::Bold)
+                            ->visible(fn ($record) => (float) $record->metodePembayarans
+                                ->where('payment_method', PembelianMetodePembayaran::METODE_TRANSFER)
+                                ->sum('amount') > 0),
+
+                        TextEntry::make('bayar_tunai')
+                            ->label('Tunai')
+                            ->state(fn ($record) => (float) $record->metodePembayarans
+                                ->where('payment_method', PembelianMetodePembayaran::METODE_TUNAI)
+                                ->sum('amount'))
+                            ->money('IDR', locale: 'id_ID')
+                            ->weight(FontWeight::Bold)
+                            ->visible(fn ($record) => (float) $record->metodePembayarans
+                                ->where('payment_method', PembelianMetodePembayaran::METODE_TUNAI)
+                                ->sum('amount') > 0),
+
+                        TextEntry::make('sub_total')
+                            ->label('SubTotal')
+                            ->money('IDR', locale: 'id_ID')
+                            ->weight(FontWeight::Bold)
+                            ->placeholder('Rp 0'),
+
+                        TextEntry::make('ongkir')
+                            ->label('Ongkir')
+                            ->money('IDR', locale: 'id_ID')
+                            ->color('gray')
+                            ->placeholder('Rp 0'),
+
+                        TextEntry::make('total_ppn')
+                            ->label('PPN')
+                            ->money('IDR', locale: 'id_ID')
+                            ->color('gray')
+                            ->placeholder('Rp 0'),
+
+                        TextEntry::make('sisa')
+                            ->label('Sisa')
+                            ->state(fn ($record) => max(0, (float) $record->grand_total - (float) $record->metodePembayarans->sum('amount')))
+                            ->formatStateUsing(fn ($state) => (float) $state > 0 ? 'Rp ' . number_format((float) $state, 2, ',', '.') : 'Rp -')
+                            ->weight(FontWeight::Bold)
+                            ->color(fn ($state) => (float) $state > 0 ? 'danger' : 'success'),
+
+                        ImageEntry::make('foto')
+                            ->label('Foto Nota')
+                            ->disk('public')
+                            ->visibility('public')
+                            ->imageHeight(48)
+                            ->extraImgAttributes(['class' => 'cursor-pointer hover:opacity-80 transition rounded-lg'])
+                            ->action(
+                                Action::make('lihatFotoNota')
+                                    ->label('Lihat Foto')
+                                    ->modalHeading('Foto Nota')
+                                    ->modalWidth(Width::FourExtraLarge)
+                                    ->modalSubmitAction(false)
+                                    ->modalCancelActionLabel('Tutup')
+                                    ->visible(fn($record) => filled($record->foto))
+                                    ->modalContent(function ($record) {
+                                        $paths = is_array($record->foto) ? $record->foto : [$record->foto];
+                                        $paths = array_filter($paths);
+
+                                        if (blank($paths)) {
+                                            return new HtmlString('<p class="text-sm text-gray-500">Foto tidak ditemukan.</p>');
+                                        }
+
+                                        $satuFoto = count($paths) === 1;
+                                        $gridClass = $satuFoto ? '' : 'grid grid-cols-1 sm:grid-cols-2 gap-4';
+                                        $imgClass = $satuFoto
+                                            ? 'max-w-full max-h-[75vh] object-contain rounded-lg border border-gray-200 dark:border-gray-700 mx-auto'
+                                            : 'w-full h-72 object-contain bg-gray-50 dark:bg-gray-950 rounded-lg border border-gray-200 dark:border-gray-700 hover:opacity-80 transition p-1';
+
+                                        $html = "<div class=\"{$gridClass}\">";
+                                        foreach ($paths as $path) {
+                                            $url = Storage::disk('public')->url($path);
+                                            $url = preg_replace('#(?<!:)//+#', '/', $url);
+                                            $html .= "<a href=\"{$url}\" target=\"_blank\" class=\"block\">"
+                                                . "<img src=\"{$url}\" alt=\"Foto nota\" class=\"{$imgClass}\" />"
+                                                . "</a>";
+                                        }
+                                        $html .= '</div>';
+
+                                        return new HtmlString($html);
+                                    })
+                            ),
+                    ]),
 
                 Section::make('Riwayat / Metode Pembayaran')
                     ->description('Detail pembayaran untuk transaksi ini.')
@@ -143,85 +215,6 @@ class PembeliansInfolist
                                     ->placeholder('Tidak ada catatan.'),
                             ])
                             ->columns(3) // Tampilan akan dipecah jadi 3 kolom agar hemat ruang
-                    ]),
-
-                Section::make('Nominal')
-                    ->schema([
-                        TextEntry::make('sub_total')
-                            ->label('Sub Total'),
-
-                        TextEntry::make('total_diskon')
-                            ->label('Diskon'),
-
-                        TextEntry::make('total_ppn')
-                            ->label('PPN'),
-
-                        TextEntry::make('ongkir')
-                            ->label('Ongkir'),
-
-                        TextEntry::make('biaya_lain')
-                            ->label('Biaya Lain'),
-
-                        TextEntry::make('grand_total')
-                            ->label('Grand Total')
-                            ->badge()
-                            ->color('info')
-                            ->formatStateUsing(function ($state) {
-                                return 'Rp ' . number_format($state, 0, ',', '.');
-                            }),
-                    ])
-                    ->columns(3),
-
-
-
-                Section::make('Foto Nota')
-                    ->schema([
-                        ImageEntry::make('foto')
-                            ->hiddenLabel()
-                            ->disk('public')         // ← karena foto adalah array (multiple upload)
-                            ->visibility('public')
-                            ->imageHeight(120)
-                            ->extraImgAttributes(['class' => 'cursor-pointer hover:opacity-80 transition rounded-lg'])
-                            ->action(
-                                Action::make('lihatFotoNota')
-                                    ->label('Lihat Foto')
-                                    ->modalHeading('Foto Nota')
-                                    ->modalWidth(Width::FourExtraLarge)
-                                    ->modalSubmitAction(false)
-                                    ->modalCancelActionLabel('Tutup')
-                                    ->visible(fn($record) => filled($record->foto))
-                                    ->modalContent(function ($record) {
-                                        $paths = is_array($record->foto) ? $record->foto : [$record->foto];
-                                        $paths = array_filter($paths);
-
-                                        if (blank($paths)) {
-                                            return new HtmlString('<p class="text-sm text-gray-500">Foto tidak ditemukan.</p>');
-                                        }
-
-                                        // Kalau cuma 1 foto (kasus paling umum untuk foto nota),
-                                        // tampilkan besar & penuh (seperti modal lampiran di Jurnal
-                                        // Umum) — bukan dipotong kotak kecil ala thumbnail galeri.
-                                        // Kalau lebih dari 1, baru dijadikan grid supaya semua foto
-                                        // tetap kelihatan sekaligus tapi tetap besar per fotonya.
-                                        $satuFoto = count($paths) === 1;
-                                        $gridClass = $satuFoto ? '' : 'grid grid-cols-1 sm:grid-cols-2 gap-4';
-                                        $imgClass = $satuFoto
-                                            ? 'max-w-full max-h-[75vh] object-contain rounded-lg border border-gray-200 dark:border-gray-700 mx-auto'
-                                            : 'w-full h-72 object-contain bg-gray-50 dark:bg-gray-950 rounded-lg border border-gray-200 dark:border-gray-700 hover:opacity-80 transition p-1';
-
-                                        $html = "<div class=\"{$gridClass}\">";
-                                        foreach ($paths as $path) {
-                                            $url = Storage::disk('public')->url($path);
-                                            $url = preg_replace('#(?<!:)//+#', '/', $url);
-                                            $html .= "<a href=\"{$url}\" target=\"_blank\" class=\"block\">"
-                                                . "<img src=\"{$url}\" alt=\"Foto nota\" class=\"{$imgClass}\" />"
-                                                . "</a>";
-                                        }
-                                        $html .= '</div>';
-
-                                        return new HtmlString($html);
-                                    })
-                            ),
                     ]),
             ]);
     }
