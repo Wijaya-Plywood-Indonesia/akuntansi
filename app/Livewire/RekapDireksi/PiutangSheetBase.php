@@ -69,13 +69,39 @@ abstract class PiutangSheetBase extends Component
             [$dari, $sampai] = [$sampai, $dari];
         }
 
+        $hasil = app(RekapPiutangService::class)->hitung($dari, $sampai, $this->mode, $this->sertakan(), $this->kecualikan(), $this->akun(), $this->sisiAwal(), $this->pasangPerAkun());
+
+        // Nomor nota yang benar-benar punya halaman detail (Pembelian / Penjualan) -> link langsung.
+        $docs = [];
+        foreach ($hasil['grup'] as $g) {
+            foreach ($g['rows'] as $r) {
+                foreach ([$r['debit'], $r['kredit']] as $e) {
+                    if ($e && filled($e['nota'] ?? null)) {
+                        $docs[mb_strtolower(trim($e['nota']))] = true;
+                    }
+                }
+            }
+        }
+        $linkNota = [];
+        if ($docs) {
+            foreach (array_chunk(array_keys($docs), 500) as $chunk) {
+                foreach (\App\Models\Pembelian::whereIn(\DB::raw('LOWER(nomor_nota)'), $chunk)->get(['id', 'nomor_nota']) as $m) {
+                    $linkNota[mb_strtolower(trim($m->nomor_nota))] = \App\Filament\Resources\Pembelians\PembeliansResource::getUrl('view', ['record' => $m->id]);
+                }
+                foreach (\App\Models\Penjualan::whereIn(\DB::raw('LOWER(no_nota)'), $chunk)->get(['id', 'no_nota']) as $m) {
+                    $linkNota[mb_strtolower(trim($m->no_nota))] ??= \App\Filament\Resources\Penjualans\PenjualanResource::getUrl('view', ['record' => $m->id]);
+                }
+            }
+        }
+
         return view('livewire.rekap-direksi.piutang-sj-sheet', [
+            'linkNota' => $linkNota,
             'judulSheet' => $this->judul(),
             'perBaris' => $this->pasangPerAkun(),
             'kata' => $this->sisiAwal() === 'k' ? 'hutang' : 'piutang',
             'mulai' => $dari,
             'akhir' => $sampai,
-            'hasil' => app(RekapPiutangService::class)->hitung($dari, $sampai, $this->mode, $this->sertakan(), $this->kecualikan(), $this->akun(), $this->sisiAwal(), $this->pasangPerAkun()),
+            'hasil' => $hasil,
         ]);
     }
 }
