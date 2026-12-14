@@ -56,7 +56,9 @@ class PembelianKedatanganService
                         $q->where('jenis_pembayaran', Pembelian::JENIS_DP)
                             ->whereNotNull('barang_diterima_at')
                             ->whereIn('status', [Pembelian::STATUS_HUTANG, Pembelian::STATUS_CICILAN]);
-                    });
+                    })
+                    // LUNAS: tetap ditampilkan di bawah sebagai history.
+                    ->orWhere('status', Pembelian::STATUS_LUNAS);
             })
             ->when($search, function (Builder $query) use ($search) {
                 $query->where(function (Builder $q) use ($search) {
@@ -68,6 +70,8 @@ class PembelianKedatanganService
             // tampil paling atas. Sengaja TIDAK sort by 'tanggal' transaksi
             // (itu bisa di-mundur-kan manual oleh kasir saat input, jadi
             // tidak mencerminkan urutan "baru masuk" yang sebenarnya).
+            // Yang belum lunas tampil di atas, yang sudah LUNAS tampil di bawah sebagai history.
+            ->orderByRaw('CASE WHEN status = ? THEN 1 ELSE 0 END ASC', [Pembelian::STATUS_LUNAS])
             ->orderByDesc('tanggal_validasi')
             ->orderByDesc('id');
     }

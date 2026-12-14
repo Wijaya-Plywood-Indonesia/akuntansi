@@ -24,13 +24,17 @@ class KedatanganBarangPembelian extends Page
     use HasPageShield;
     use WithFileUploads;
 
+    private const PER_PAGE = 20;
+
+    public int $limit = self::PER_PAGE;
+
     protected static string|UnitEnum|null $navigationGroup = 'Transaksi';
 
     protected string $view = 'filament.pages.kedatangan-barang-pembelian';
 
-    protected static ?string $navigationLabel = 'Kedatangan Barang';
+    protected static ?string $navigationLabel = 'Pelunasan Pembelian';
 
-    protected static ?string $title = 'Kedatangan Barang & Pelunasan Hutang';
+    protected static ?string $title = 'Pelunasan Pembelian';
 
     // protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-truck';
 
@@ -124,11 +128,28 @@ class KedatanganBarangPembelian extends Page
 
     protected $queryString = [
         'search' => ['except' => ''],
+        'pembelian_id' => ['except' => null],
     ];
 
     public function mount(): void
     {
         $this->rekeningPerusahaan = RekeningPerusahaan::all();
+
+        $pembelianId = request()->integer('pembelian_id');
+
+        if ($pembelianId > 0) {
+            $this->pilihNota($pembelianId);
+        }
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->limit = self::PER_PAGE;
+    }
+
+    public function loadMore(): void
+    {
+        $this->limit += self::PER_PAGE;
     }
 
     public function getMaxContentWidth(): Width|string|null
@@ -139,7 +160,13 @@ class KedatanganBarangPembelian extends Page
     #[Computed]
     public function notaResults(): Collection
     {
-        return app(PembelianKedatanganService::class)->getMenungguKedatangan($this->search, 20);
+        return app(PembelianKedatanganService::class)->getMenungguKedatangan($this->search, $this->limit);
+    }
+
+    #[Computed]
+    public function hasMoreNota(): bool
+    {
+        return $this->notaResults->count() >= $this->limit;
     }
 
     public function pilihNota(int $id): void

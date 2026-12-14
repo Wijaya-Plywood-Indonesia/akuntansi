@@ -129,6 +129,20 @@
                                 <span class="text-xs font-black uppercase">Tidak Ada Data</span>
                             </div>
                         @endforelse
+
+                        @if ($this->hasMoreNota)
+                            <div class="pt-2 pb-1 text-center">
+                                <button
+                                    type="button"
+                                    wire:click="loadMore"
+                                    wire:loading.attr="disabled"
+                                    class="w-full py-2 px-3 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                                >
+                                    <span wire:loading.remove wire:target="loadMore">Muat lebih banyak</span>
+                                    <span wire:loading wire:target="loadMore">Memuat...</span>
+                                </button>
+                            </div>
+                        @endif
                     </div>
                 </div>
             </div>
