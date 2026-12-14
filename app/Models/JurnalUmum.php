@@ -28,6 +28,7 @@ class JurnalUmum extends Model
         'no-dokumen',
         'map',
         'diposting_oleh',
+        'melunasi_id',
     ];
 
     // Database Casting

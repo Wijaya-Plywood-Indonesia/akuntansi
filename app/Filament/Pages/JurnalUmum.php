@@ -56,6 +56,12 @@ class JurnalUmum extends Page implements HasActions, HasForms
 
     public $no_dokumen;
 
+    // Pelunasan: id baris piutang/hutang yang dilunasi (opsional, hanya akun piutang/hutang BK BM).
+    public $melunasi_id = null;
+
+    // true = admin sudah diingatkan soal pilihan "melunasi yang mana", klik Masukkan Draft berikutnya langsung lanjut.
+    public bool $lewatiMelunasi = false;
+
     public $no_akun;
 
     public $nama_akun;
@@ -858,6 +864,7 @@ class JurnalUmum extends Page implements HasActions, HasForms
         'map',
         'total',
         'no_dokumen',
+        'melunasi_id',
     ];
 
     public function updated($propertyName): void
@@ -865,6 +872,94 @@ class JurnalUmum extends Page implements HasActions, HasForms
         if (! in_array($propertyName, $this->transientProps)) {
             $this->persistDraftState();
         }
+    }
+
+    /** Akun piutang / hutang BK BM: awalan akun => sisi pelunasan (k = kredit melunasi piutang, d = debit melunasi hutang). */
+    private const AKUN_PELUNASAN = [
+        'piutang' => ['akun' => ['1124', '1402.19', '1423.1', '1499.1'], 'awal' => 'd', 'lunas' => 'k'],
+        'hutang' => ['akun' => ['2102', '2191.1', '2228.1', '2303'], 'awal' => 'k', 'lunas' => 'd'],
+    ];
+
+    private function jenisPelunasan(?string $noAkun, ?string $map): ?array
+    {
+        $noAkun = (string) $noAkun;
+        foreach (self::AKUN_PELUNASAN as $cfg) {
+            foreach ($cfg['akun'] as $prefix) {
+                if ($noAkun !== '' && str_starts_with($noAkun, $prefix) && strtolower((string) $map) === $cfg['lunas']) {
+                    return $cfg;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** Nama untuk mencari piutang: kolom Nama, atau nama pembeli/supplier yang dipilih lewat picker. */
+    private function namaPihakForm(): string
+    {
+        $n = trim((string) $this->nama);
+        if ($n !== '' || blank($this->id_pembeli)) {
+            return $n;
+        }
+        $id = (string) $this->id_pembeli;
+        if ($this->pihakTipe === 'campuran') {
+            [$jenis, $idPihak] = array_pad(explode(':', $id, 2), 2, null);
+
+            return trim((string) ($jenis === 'sup' ? Supplier::find((int) $idPihak)?->nama : Pembeli::find((int) $idPihak)?->nama));
+        }
+
+        return trim((string) ($this->pihakTipe === 'utang' ? Supplier::find((int) $id)?->nama : Pembeli::find((int) $id)?->nama));
+    }
+
+    private function melunasiValid(): ?int
+    {
+        if (blank($this->melunasi_id) || ! $this->jenisPelunasan($this->no_akun, $this->map)) {
+            return null;
+        }
+
+        return (int) $this->melunasi_id;
+    }
+
+    /**
+     * Pilihan "melunasi yang mana" untuk form (dipanggil dari Alpine): piutang/hutang atas nama yang sama yang masih bersisa.
+     *
+     * @return array<int,array{id:int,label:string}>
+     */
+    public function opsiMelunasi(string $noAkun, string $nama, string $map, bool $semua = false): array
+    {
+        $cfg = $this->jenisPelunasan($noAkun, $map);
+        $nama = trim($nama);
+        if (! $cfg || $nama === '') {
+            return [];
+        }
+
+        $hasil = app(\App\Services\RekapPiutangService::class)->hitung(
+            \Carbon\Carbon::create(2000, 1, 1), now()->startOfDay(), $semua ? 'periode' : 'belum',
+            [mb_strtolower($nama)], [], $cfg['akun'], $cfg['awal'], true
+        );
+
+        $opsi = [];
+        foreach ($hasil['grup'] as $g) {
+            foreach ($g['rows'] as $r) {
+                $d = $r['debit'] ?? null;
+                $sisa = $r['efek'] ?? $r['sisa'];
+                if (! $d || empty($d['id']) || (! $semua && $sisa < 0.5)) {
+                    continue;
+                }
+                $ket = trim((string) ($d['ket'] ?? ''));
+                $opsi[] = [
+                    'id' => $d['id'],
+                    'tgl' => $d['tgl'],
+                    'label' => \Carbon\Carbon::parse($d['tgl'])->format('d-m-y')
+                        .' · '.($d['nota'] ?: '-')
+                        .($ket !== '' ? ' · '.\Illuminate\Support\Str::limit($ket, 45) : '')
+                        .($sisa >= 0.5 ? ' · sisa '.number_format($sisa, 0, ',', '.') : ' · lunas'),
+                ];
+            }
+        }
+        usort($opsi, fn ($a, $b) => strcmp($b['tgl'], $a['tgl']));
+
+        return array_map(fn ($o) => ['id' => $o['id'], 'label' => $o['label']], array_slice($opsi, 0, $semua ? 120 : 60));
     }
 
     public function addItem($rawHarga = null, $rawBanyak = null, $rawM3 = null, $rawTotal = null): void
@@ -911,6 +1006,17 @@ class JurnalUmum extends Page implements HasActions, HasForms
             }
 
             return;
+        }
+
+        // Pelunasan piutang/hutang BK BM tanpa pilihan "melunasi yang mana": ingatkan sekali kalau ada yang bisa dipilih.
+        if (! $this->lewatiMelunasi && blank($this->melunasi_id) && $this->jenisPelunasan($this->no_akun, $this->map) && $this->namaPihakForm() !== '') {
+            if ($this->opsiMelunasi((string) $this->no_akun, $this->namaPihakForm(), (string) $this->map)) {
+                $this->lewatiMelunasi = true;
+                $this->dispatch('muat-melunasi');
+                $this->dispatch('toast', type: 'info', title: 'Melunasi yang mana?', msg: 'Ada piutang/hutang atas nama ini yang belum lunas. Pilih di kotak hijau "Melunasi yang mana?", atau klik Masukkan Draft sekali lagi untuk melewati.');
+
+                return;
+            }
         }
 
         $harga = (float) $this->harga;
@@ -983,9 +1089,12 @@ class JurnalUmum extends Page implements HasActions, HasForms
             'harga' => $harga,
             'total' => $total,
             'map' => strtolower($this->map),
+            'melunasi_id' => $this->melunasiValid(),
         ];
 
+        $this->lewatiMelunasi = false;
         $this->reset([
+            'melunasi_id',
             'no_akun',
             'nama_akun',
             'nama',
@@ -1102,6 +1211,10 @@ class JurnalUmum extends Page implements HasActions, HasForms
                     $insertData['jurnal'] = $nomorInternal;
                     unset($insertData['total']);
                     unset($insertData['nama_barang']);
+
+                    if (empty($insertData['melunasi_id'])) {
+                        unset($insertData['melunasi_id']);
+                    }
 
                     if (array_key_exists('no_dokumen', $insertData)) {
                         $insertData['no-dokumen'] = $insertData['no_dokumen'];
@@ -1335,6 +1448,28 @@ class JurnalUmum extends Page implements HasActions, HasForms
                     ->prefix('Rp')
                     ->required()
                     ->columnSpanFull(),
+
+                // Pelunasan piutang/hutang BK BM: pilih piutang/hutang yang dilunasi (boleh kosong = dipasangkan otomatis).
+                Select::make('melunasi_id')
+                    ->label('Melunasi yang mana? (boleh dikosongkan)')
+                    ->placeholder('— Tidak dipilih (dipasangkan otomatis) —')
+                    ->native(false)
+                    ->searchable()
+                    ->columnSpanFull()
+                    ->options(function (Get $get) {
+                        $opsi = collect($this->opsiMelunasi((string) $get('no_akun'), (string) $get('nama'), (string) $get('map'), true))
+                            ->pluck('label', 'id')->all();
+                        $sekarang = $get('melunasi_id');
+                        if (filled($sekarang) && ! isset($opsi[(int) $sekarang])) { // pilihan yang tersimpan tetap tampil walau piutangnya sudah lunas
+                            $r = JurnalModel::find((int) $sekarang);
+                            if ($r) {
+                                $opsi[(int) $sekarang] = $r->tgl->format('d-m-y').' · '.($r->{'no-dokumen'} ?: '-').' · '.\Illuminate\Support\Str::limit((string) $r->keterangan, 45);
+                            }
+                        }
+
+                        return $opsi;
+                    })
+                    ->visible(fn (Get $get) => (bool) $this->jenisPelunasan((string) $get('no_akun'), (string) $get('map')) && filled(trim((string) $get('nama')))),
             ]),
         ];
     }
@@ -1351,6 +1486,8 @@ class JurnalUmum extends Page implements HasActions, HasForms
             ->action(function (array $data, array $arguments, Action $action): void {
                 $index = $arguments['index'];
 
+                $data['melunasi_id'] = filled($data['melunasi_id'] ?? null) && $this->jenisPelunasan((string) ($data['no_akun'] ?? ''), (string) ($data['map'] ?? ''))
+                    ? (int) $data['melunasi_id'] : null;
                 $data['hit_kbk'] = $data['hit_kbk'] ?? '';
                 $data['keterangan'] = $data['keterangan'] ?? '';
                 $data['no_dokumen'] = $data['no_dokumen'] ?? '';
@@ -1423,6 +1560,8 @@ class JurnalUmum extends Page implements HasActions, HasForms
                     return;
                 }
 
+                $data['melunasi_id'] = filled($data['melunasi_id'] ?? null) && $this->jenisPelunasan((string) ($data['no_akun'] ?? ''), (string) ($data['map'] ?? ''))
+                    ? (int) $data['melunasi_id'] : null;
                 $data['hit_kbk'] = $data['hit_kbk'] ?? '';
                 $data['keterangan'] = $data['keterangan'] ?? '';
                 $data['no_dokumen'] = $data['no_dokumen'] ?? '';

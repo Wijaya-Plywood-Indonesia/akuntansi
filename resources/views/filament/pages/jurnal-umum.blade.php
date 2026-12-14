@@ -356,6 +356,9 @@
         tgl: @entangle('tgl'),
         jurnal: @entangle('jurnal'),
         no_dokumen: @entangle('no_dokumen'),
+        melunasi_id: @entangle('melunasi_id'),
+        melunasiOpsi: [],
+        _tmMelunasi: null,
         no_akun: @entangle('no_akun'),
         nama_akun: @entangle('nama_akun'),
         id_barang: @entangle('id_barang'),
@@ -440,7 +443,25 @@
             this.pembeliSearchTerm = '';
             this.isPembeliDropdownOpen = false;
         },
+        namaPelunasan() {
+            const n = (this.nama || '').trim();
+            if (n) return n;
+            return this.id_pembeli ? (this.pembeliSearchTerm || '').trim() : '';
+        },
+        muatMelunasi() {
+            clearTimeout(this._tmMelunasi);
+            this._tmMelunasi = setTimeout(async () => {
+                const n = this.namaPelunasan();
+                if (!this.no_akun || !n || !this.map) { this.melunasiOpsi = []; this.melunasi_id = null; return; }
+                try {
+                    this.melunasiOpsi = await $wire.opsiMelunasi(this.no_akun, n, this.map, false);
+                } catch (e) { this.melunasiOpsi = []; }
+                if (!this.melunasiOpsi.some(o => String(o.id) === String(this.melunasi_id))) { this.melunasi_id = null; }
+            }, 500);
+        },
         clearAccount() {
+            this.melunasiOpsi = [];
+            this.melunasi_id = null;
             this.no_akun = '';
             this.nama_akun = '';
             this.searchTerm = '';
@@ -549,7 +570,7 @@
                 .map((row, i) => ({ row, i }))
                 .sort((a, b) => rank(a.row) - rank(b.row) || a.i - b.i);
         }
-    }" x-init="initFlatpickr();
+    }" x-init="$watch('nama', () => muatMelunasi()); $watch('id_pembeli', () => muatMelunasi()); $watch('no_akun', () => muatMelunasi()); $watch('map', () => muatMelunasi()); initFlatpickr();
     
     $watch('$wire.harga', value => {
         if (document.activeElement === $refs.hargaInput) return;
@@ -904,6 +925,22 @@
                                 </template>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                {{-- ── Pelunasan: pilih piutang/hutang yang dilunasi (opsional; hanya akun piutang/hutang BK BM) ── --}}
+                <div x-show="melunasiOpsi.length > 0" style="display: none;" x-on:muat-melunasi.window="muatMelunasi()" class="concept-b-section mt-2">
+                    <div class="space-y-1.5">
+                        <label class="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
+                            Melunasi yang mana? <span class="normal-case font-medium text-gray-500">(boleh dikosongkan)</span>
+                        </label>
+                        <select x-model="melunasi_id"
+                            class="w-full px-3.5 py-2.5 text-sm bg-emerald-50 dark:bg-gray-800 border border-emerald-300 dark:border-emerald-900 rounded-lg font-medium text-gray-800 dark:text-gray-200 outline-none focus:ring-1 focus:ring-emerald-500 shadow-sm">
+                            <option value="">— Tidak dipilih (dipasangkan otomatis) —</option>
+                            <template x-for="o in melunasiOpsi" :key="o.id">
+                                <option :value="o.id" x-text="o.label" :selected="String(o.id) === String(melunasi_id)"></option>
+                            </template>
+                        </select>
                     </div>
                 </div>
 
