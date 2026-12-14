@@ -7,6 +7,8 @@
         : ucfirst($kata).' '.$mulai->format('d-m-Y').' s/d '.$akhir->format('d-m-Y');
     $td = 'px-1.5 py-1.5 border-b border-gray-100 dark:border-gray-800 break-words';
     $strip = fn ($v) => $v > 0.5 || $v < -0.5 ? $rp($v) : '-';
+    // Klik sel -> nota (lampiran + isi jurnal) terbuka di tab baru, halaman ini tidak berpindah.
+    $notaUrl = fn ($e) => $e && filled($e['nota'] ?? null) ? ($linkNota[mb_strtolower(trim($e['nota']))] ?? '') : '';
 @endphp
 
 <div style="display:flex;flex-direction:column;gap:1.25rem;">
@@ -34,6 +36,8 @@
         :is(.dark) .rkd-item { border-bottom-color: #374151; }
     </style>
     <style>
+        .rkd-klik { cursor: pointer; }
+        .rkd-klik:hover > td { filter: brightness(0.94); }
         .rkd-belum > td { background-color: #fef9c3 !important; }
         :is(.dark) .rkd-belum > td { background-color: rgba(245, 158, 11, 0.16) !important; }
     </style>
@@ -108,7 +112,8 @@
                         @foreach ($g['rows'] as $r)
                             @php $d = $r['debit']; $k = $r['kredit']; @endphp
                             @php $kelasBaris = ($perBaris ?? false) ? (abs($r['sisa']) >= 1 ? 'rkd-belum' : ($loop->parent->odd ? 'rkd-odd' : 'rkd-even')) : $kelas; @endphp
-                            <tr class="{{ $kelasBaris }} align-top">
+                            <tr class="{{ $kelasBaris }} align-top {{ ($notaUrl($d) || $notaUrl($k)) ? 'rkd-klik' : '' }}" data-kiri="{{ $notaUrl($d) }}" data-kanan="{{ $notaUrl($k) }}" @if ($notaUrl($d) || $notaUrl($k)) title="Klik baris untuk lihat detail nota (tab baru)" @endif
+                                onclick="var t=event.target.closest('td');if(!t)return;var kiri=t.compareDocumentPosition(this.querySelector('.rkd-gap'))&4;var u=kiri?this.dataset.kiri:this.dataset.kanan;u=u||this.dataset.kiri||this.dataset.kanan;if(u)window.open(u,'_blank');">
                                 <td class="{{ $td }}">{{ $d['akun'] ?? '' }}</td>
                                 <td class="{{ $td }}">{{ $d ? $tgl($d['tgl']) : '' }}</td>
                                 <td class="{{ $td }}">{{ $d['no'] ?? '' }}</td>
