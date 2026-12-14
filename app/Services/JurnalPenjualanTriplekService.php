@@ -326,16 +326,45 @@ class JurnalPenjualanTriplekService
         ];
 
         // Hitung sub_total dari sum exact item (DPP akurat, bukan kolom sub_total yg bisa dibulatkan ERP)
-        $subTotalDariDetail = array_sum(array_column($breakdownPenjualan, 'nominal'));
+        $subTotalDariDetail = round(array_sum(array_column($breakdownPenjualan, 'nominal')), 2);
 
         // PPN Keluaran: jika piutang bulat (mis. 133.000.000), selisih pembulatan sen diserap ke PPN
         // agar: Piutang (133.000.000,00) = Penjualan (119.819.819,82) + PPN (13.180.180,18) + Ongkir
         $totalPenjualan = (float) ($penjualan->total ?? 0);
-        $ongkir = (float) ($penjualan->ongkir ?? 0);
-        $ppnNominal = (float) $penjualan->ppn_nominal;
+        $ongkir = round((float) ($penjualan->ongkir ?? 0), 2);
+        $ppnNominal = round((float) $penjualan->ppn_nominal, 2);
 
         if ($totalPenjualan > 0 && $ppnNominal > 0) {
             $ppnNominal = round($totalPenjualan - $subTotalDariDetail - $ongkir, 2);
+        }
+
+        $totalPiutang = $totalPenjualan > 0
+            ? round($totalPenjualan, 2)
+            : round($subTotalDariDetail + $ppnNominal + $ongkir, 2);
+
+        // Balance guard: serap sisa selisih pembulatan (<= Rp 1,00) agar Debit == Kredit 100%
+        $selisih = round($totalPiutang - ($subTotalDariDetail + $ppnNominal + $ongkir), 2);
+        if (abs($selisih) > 0 && abs($selisih) <= 1.00) {
+            if ($ppnNominal > 0) {
+                $ppnNominal = round($ppnNominal + $selisih, 2);
+            } elseif (! empty($breakdownPenjualan)) {
+                $maxIdx = array_keys(
+                    $breakdownPenjualan,
+                    max(array_column($breakdownPenjualan, 'nominal'))
+                )[0] ?? 0;
+
+                // Cari index dengan nominal terbesar secara eksplisit
+                $maxVal = -1;
+                foreach ($breakdownPenjualan as $idx => $item) {
+                    if (($item['nominal'] ?? 0) > $maxVal) {
+                        $maxVal = $item['nominal'];
+                        $maxIdx = $idx;
+                    }
+                }
+
+                $breakdownPenjualan[$maxIdx]['nominal'] = round($breakdownPenjualan[$maxIdx]['nominal'] + $selisih, 2);
+                $subTotalDariDetail = round(array_sum(array_column($breakdownPenjualan, 'nominal')), 2);
+            }
         }
 
         return [
@@ -348,7 +377,7 @@ class JurnalPenjualanTriplekService
             'ppn_nominal' => $ppnNominal,
             'ongkir' => $ongkir,
             'sub_total_dari_detail' => $subTotalDariDetail,
-            'total_piutang' => $totalPenjualan > 0 ? $totalPenjualan : round($subTotalDariDetail + $ppnNominal + $ongkir, 2),
+            'total_piutang' => $totalPiutang,
         ];
     }
 
