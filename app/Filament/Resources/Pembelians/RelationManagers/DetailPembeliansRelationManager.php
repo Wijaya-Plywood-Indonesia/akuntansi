@@ -15,6 +15,7 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -220,7 +221,8 @@ class DetailPembeliansRelationManager extends RelationManager
                     ->sortable()
                     ->alignRight()
                     ->weight('bold')
-                    ->color('success'),
+                    ->color('success')
+                    ->summarize(Sum::make()->label('Total')->money('IDR')),
 
                 TextColumn::make('catatan')
                     ->label('Catatan')
