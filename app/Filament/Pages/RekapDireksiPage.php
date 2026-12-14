@@ -145,4 +145,14 @@ class RekapDireksiPage extends Page
             $this->activeSheet = $sheetKey;
         }
     }
+
+    /** Route tambahan: halaman detail nota (dibuka di tab baru dari klik baris). Tidak perlu edit routes/web.php. */
+    public static function routes(\Filament\Panel $panel): void
+    {
+        parent::routes($panel);
+
+        \Illuminate\Support\Facades\Route::get('/rekap-direksi-nota/{jurnal}', [\App\Http\Controllers\RekapDireksiNotaController::class, 'show'])
+            ->whereNumber('jurnal')
+            ->name('rekap-direksi-nota');
+    }
 }
