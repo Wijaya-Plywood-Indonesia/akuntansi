@@ -771,6 +771,7 @@
                                         Barang &amp; pelunasan sisa diakui bersamaan saat barang datang.
                                     </p>
 
+                                    <div x-show="jenisPembayaran !== 'NORMAL'" x-cloak class="space-y-3">
                                     <h3 class="text-[10px] font-black text-gray-500 uppercase tracking-wider flex items-center gap-1.5 ml-1 pt-2">
                                         <x-heroicon-o-banknotes class="w-4 h-4 text-primary-500" /> Metode Pembayaran
                                     </h3>
@@ -930,6 +931,7 @@
                                         <label class="text-[10px] font-black text-gray-500 uppercase tracking-wider ml-1">Catatan Kasir</label>
                                         <input type="text" x-model="paymentCatatan" placeholder="Catatan kasir opsional..."
                                             class="w-full p-2 text-xs font-semibold bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg dark:text-white outline-none focus:ring-2 focus:ring-primary-500/10 focus:border-primary-500 transition-all" />
+                                    </div>
                                     </div>
                                 </div>
                             </div>
