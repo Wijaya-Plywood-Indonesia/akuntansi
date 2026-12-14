@@ -91,6 +91,7 @@ class RekapPiutangService
                     'akun' => $b->nama_akun,
                     'no_akun' => (string) $b->no_akun,
                     'no' => NomorJurnalBulanan::tampil($b->jurnal),
+                    'tujuan' => $b->melunasi_id ? (int) $b->melunasi_id : null,
                     'jurnal' => (int) $b->jurnal,
                     'id' => (int) $b->id,
                     'nota' => $this->rapikan($b->no_dokumen),
@@ -129,6 +130,29 @@ class RekapPiutangService
             }
         }
         $grup = $pecah;
+
+        // Pelunasan yang sudah ditunjuk admin (kolom melunasi_id): langsung masuk ke grup piutang yang dituju.
+        $grupDebitId = [];
+        foreach ($grup as $k => $g) {
+            foreach ($g['debit'] as $d) {
+                $grupDebitId[$d['id']] = $k;
+            }
+        }
+        foreach ($grup as $k => $g) {
+            foreach ($g['kredit'] as $ki => $kr) {
+                $tujuan = $kr['tujuan'] ?? null;
+                if ($tujuan && isset($grupDebitId[$tujuan]) && $grupDebitId[$tujuan] !== $k) {
+                    $grup[$grupDebitId[$tujuan]]['kredit'][] = $kr;
+                    unset($grup[$k]['kredit'][$ki]);
+                }
+            }
+            if (isset($grup[$k])) {
+                $grup[$k]['kredit'] = array_values($grup[$k]['kredit']);
+                if (! $grup[$k]['debit'] && ! $grup[$k]['kredit']) {
+                    unset($grup[$k]);
+                }
+            }
+        }
 
         // Pelunasan yang keterangannya menyebut nota asalnya ("bkl 1486-2901 // ..."): pasangkan ke nota itu.
         if ($pasangPerAkun) {
@@ -272,6 +296,17 @@ class RekapPiutangService
                 $debit = $g['debit'];
                 $kredit = $g['kredit'];
                 $pasang = array_fill(0, count($debit), null);
+                foreach ($kredit as $ki => $kr) { // ditunjuk admin: pasangan pasti
+                    if (! empty($kr['tujuan'])) {
+                        foreach ($debit as $di => $db) {
+                            if ($pasang[$di] === null && $db['id'] === $kr['tujuan']) {
+                                $pasang[$di] = $ki;
+                                unset($kredit[$ki]);
+                                break;
+                            }
+                        }
+                    }
+                }
                 foreach ($kredit as $ki => $kr) {
                     foreach ($debit as $di => $db) {
                         if ($pasang[$di] === null && abs($db['nilai'] - $kr['nilai']) < 0.5) {
