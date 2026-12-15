@@ -9,9 +9,14 @@
     $strip = fn ($v) => $v > 0.5 || $v < -0.5 ? $rp($v) : '-';
     // Klik sel -> nota (lampiran + isi jurnal) terbuka di tab baru, halaman ini tidak berpindah.
     $notaUrl = fn ($e) => $e && filled($e['nota'] ?? null) ? ($linkNota[mb_strtolower(trim($e['nota']))] ?? '') : '';
+    $bisaDetail = (bool) auth()->user()?->hasRole('super_admin');
 @endphp
 
-<div style="display:flex;flex-direction:column;gap:1.25rem;">
+<div x-data="{
+        detail: false,
+        init() { try { this.detail = {{ $bisaDetail ? 'true' : 'false' }} && localStorage.getItem('rkd_detail_pasangan') === '1'; } catch (e) {} },
+        toggle() { this.detail = !this.detail; try { localStorage.setItem('rkd_detail_pasangan', this.detail ? '1' : '0'); } catch (e) {} }
+    }" style="display:flex;flex-direction:column;gap:1.25rem;">
     <style>
         /* Warna baris & tampilan responsif Rekap Direksi (tanpa bergantung pada utility Tailwind) */
         .rkd-odd, .rkd-even { color: #111827; }
@@ -45,6 +50,11 @@
     <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ $judulSheet }} &middot; {{ $judul }}</h2>
         <div class="flex items-center gap-2">
+            @if ($bisaDetail)
+                <button type="button" x-on:click="toggle()" title="Tampilkan Nama Akun & Nama di sisi pelunasan (untuk cek pasangan)"
+                    style="padding:0.3rem 0.8rem;" class="rkd-pill rounded-full text-xs font-medium"
+                    :class="detail ? 'rkd-pill-on' : ''" x-text="detail ? 'Detail pasangan: tampil' : 'Detail pasangan'"></button>
+            @endif
             @foreach (['periode' => 'Sesuai tanggal', 'belum' => 'Semua belum lunas'] as $m => $label)
                 <button type="button" wire:click="setMode('{{ $m }}')"
                     style="padding:0.3rem 0.8rem;" class="rkd-pill {{ $mode === $m ? 'rkd-pill-on' : '' }} rounded-full text-xs font-medium">{{ $label }}</button>
@@ -81,13 +91,13 @@
             <table class="w-full table-fixed border-collapse text-xs leading-tight">
                 <colgroup>
                     <col style="width:9%"><col style="width:4.5%"><col style="width:3%"><col style="width:7.5%"><col style="width:12.5%"><col style="width:6%"><col style="width:7.5%">
-                    <col style="width:1%"><col style="width:9%"><col style="width:4.5%"><col style="width:3%"><col style="width:10%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7.5%">
+                    <col style="width:1%"><col x-show="detail" style="width:9%"><col style="width:4.5%"><col style="width:3%"><col x-show="detail" style="width:10%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7.5%">
                 </colgroup>
                 <thead class="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 font-semibold uppercase">
                     <tr>
                         <th colspan="7" class="px-2 py-1.5 text-center border-b border-gray-200 dark:border-gray-700">{{ ucfirst($kata) }}</th>
                         <th rowspan="2" class="rkd-gap"></th>
-                        <th colspan="7" class="px-2 py-1.5 text-center border-b border-gray-200 dark:border-gray-700 text-green-700 dark:text-green-400">Pelunasan</th>
+                        <th :colspan="detail ? 7 : 5" class="px-2 py-1.5 text-center border-b border-gray-200 dark:border-gray-700 text-green-700 dark:text-green-400">Pelunasan</th>
                     </tr>
                     <tr class="text-[11px]">
                         <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">Nama Akun</th>
@@ -97,10 +107,10 @@
                         <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">Nama</th>
                         <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">Keterangan</th>
                         <th class="px-1.5 py-1.5 text-right border-b border-gray-200 dark:border-gray-700">Total</th>
-                        <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">Nama Akun</th>
+                        <th x-show="detail" class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">Nama Akun</th>
                         <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">Tgl</th>
                         <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">No</th>
-                        <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">Nama</th>
+                        <th x-show="detail" class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">Nama</th>
                         <th class="px-1.5 py-1.5 text-left border-b border-gray-200 dark:border-gray-700">Keterangan</th>
                         <th class="px-1.5 py-1.5 text-right border-b border-gray-200 dark:border-gray-700 text-green-700 dark:text-green-400">Pelunasan</th>
                         <th class="px-1.5 py-1.5 text-right border-b border-gray-200 dark:border-gray-700">Sisa</th>
@@ -122,10 +132,10 @@
                                 <td class="{{ $td }} text-gray-600 dark:text-gray-400">{{ $d['ket'] ?? '' }}</td>
                                 <td class="{{ $td }} text-right tabular-nums">{{ $d ? $rp($d['nilai']) : '' }}</td>
                                 <td class="rkd-gap"></td>
-                                <td class="{{ $td }}">{{ $k['akun'] ?? '' }}</td>
+                                <td x-show="detail" class="{{ $td }}">{{ $k['akun'] ?? '' }}</td>
                                 <td class="{{ $td }}">{{ $k ? $tgl($k['tgl']) : '' }}</td>
                                 <td class="{{ $td }}">{{ $k['no'] ?? '' }}</td>
-                                <td class="{{ $td }}">{{ $k['nama'] ?? '' }}</td>
+                                <td x-show="detail" class="{{ $td }}">{{ $k['nama'] ?? '' }}</td>
                                 <td class="{{ $td }} text-gray-600 dark:text-gray-400">{{ $k['ket'] ?? '' }}</td>
                                 <td class="{{ $td }} text-right tabular-nums text-green-700 dark:text-green-400">{{ $k ? $rp($k['nilai']) : '' }}</td>
                                 <td class="{{ $td }} text-right tabular-nums font-bold {{ abs($r['sisa']) >= 1 ? 'text-amber-700 dark:text-amber-300' : '' }}">{{ $strip($r['sisa']) }}</td>
@@ -138,7 +148,7 @@
                         <td colspan="6" class="px-2 py-2 border-t-2 border-gray-300 dark:border-gray-600 text-sm">TOTAL</td>
                         <td class="px-1.5 py-2 text-right tabular-nums border-t-2 border-gray-300 dark:border-gray-600">{{ $rp($tot['piutang']) }}</td>
                         <td class="rkd-gap"></td>
-                        <td colspan="5" class="border-t-2 border-gray-300 dark:border-gray-600"></td>
+                        <td :colspan="detail ? 5 : 3" class="border-t-2 border-gray-300 dark:border-gray-600"></td>
                         <td class="px-1.5 py-2 text-right tabular-nums border-t-2 border-gray-300 dark:border-gray-600">{{ $rp($tot['pelunasan']) }}</td>
                         <td class="px-1.5 py-2 text-right tabular-nums border-t-2 border-gray-300 dark:border-gray-600">{{ $strip($tot['sisa']) }}</td>
                     </tr>

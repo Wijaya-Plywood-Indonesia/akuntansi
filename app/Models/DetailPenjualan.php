@@ -12,6 +12,7 @@ class DetailPenjualan extends Model
     protected $fillable = [
         'penjualan_id',
         'barang_id',
+        'kategori_barang',
         'nama_barang',
         'satuan',
         'qty',
