@@ -61,6 +61,7 @@ class PenjualanApiController extends Controller
             'status_transaksi' => 'nullable|string|max:50',
             'items' => 'required|array|min:1',
             'items.*.nama_barang' => 'required|string',
+            'items.*.kategori_barang' => 'nullable|string|max:50',
             'items.*.barang_id' => 'nullable|integer',
             'items.*.satuan' => 'nullable|string|max:50',
             'items.*.qty' => 'required|numeric|min:0',
@@ -218,6 +219,7 @@ class PenjualanApiController extends Controller
                     DetailPenjualan::create([
                         'penjualan_id' => $penjualan->id,
                         'barang_id' => $barangId,
+                        'kategori_barang' => $item['kategori_barang'] ?? null,
                         'nama_barang' => $item['nama_barang'],
                         'satuan' => $item['satuan'] ?? 'pcs',
                         'qty' => $item['qty'],
