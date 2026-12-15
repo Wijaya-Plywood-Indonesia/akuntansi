@@ -160,6 +160,65 @@ class JurnalPenjualanTriplekService
             }
 
             // -- COD: bayar = 0, langsung Piutang PENUH + akui penjualan --
+            $isBarangLain = $penjualan->details->isNotEmpty()
+                && $penjualan->details->every(fn ($d) => $d->kategori_barang === 'custom');
+
+            if ($isBarangLain) {
+                $namaBarangList = $penjualan->details->pluck('nama_barang')->filter()->implode(', ');
+                $ketPenjualan = $this->tambahKeteranganNota(
+                    $namaBarangList !== '' ? 'Penjualan ' . $namaBarangList : 'Penjualan Lain-lain',
+                    $penjualan
+                );
+
+                $kodeKitab = $data['ppn_nominal'] > 0 ? 'penjualan_triplek_ppn' : 'penjualan_triplek_non_ppn';
+
+                $this->engine->buatJurnalDariKitab(
+                    kodeKitab: $kodeKitab,
+                    context: [
+                        'piutang_usaha' => $data['total_piutang'],
+                        'pendapatan_lainnya' => $data['sub_total_dari_detail'],
+                        'ppn_keluaran' => $data['ppn_nominal'],
+                        'hpp' => 0,
+                        'nilai_penjualan' => 0,
+                        'persediaan_barang_jadi' => 0,
+                        'hutang_gaji' => 0,
+                    ],
+                    noDokumen: $penjualan->no_nota,
+                    tglTransaksi: $penjualan->tanggal,
+                    modulAsal: 'penjualan_triplek',
+                    jenisTransaksi: 'bk',
+                    userId: $userId,
+                    jenisPihak: 'pelanggan',
+                    namaPihak: $penjualan->nama_customer ?: 'Pelanggan',
+                    pihakId: $penjualan->pembeli_id,
+                    keteranganDefault: $ketPenjualan,
+                    noJurnalOverride: $noJurnal,
+                    variabelKeteranganRingkas: self::VARIABEL_KET_RINGKAS,
+                    variabelKeteranganKosong: self::VARIABEL_KET_KOSONG,
+                    tampilkanMeskiNol: [],
+                );
+
+                \App\Models\JurnalPembantuHeader::where('jurnal', $noJurnal)
+                    ->where('no_akun', '4199.0')
+                    ->update(['keterangan' => $ketPenjualan]);
+
+                if ($data['ongkir'] > 0) {
+                    $templateRow = \App\Models\JurnalPembantuHeader::where('jurnal', $noJurnal)
+                        ->where('no_akun', '4199.0')
+                        ->first();
+
+                    if ($templateRow) {
+                        $ongkirRow = $templateRow->replicate();
+                        $ongkirRow->no_jurnal_pembantu = \App\Services\NomorJurnalService::nextNoJP();
+                        $ongkirRow->total_nilai = $data['ongkir'];
+                        $ongkirRow->keterangan = $this->tambahKeteranganNota('Ongkir', $penjualan);
+                        $ongkirRow->save();
+                    }
+                }
+
+                return;
+            }
+
             $kodeKitab = $data['ppn_nominal'] > 0 ? 'penjualan_triplek_ppn' : 'penjualan_triplek_non_ppn';
 
             $this->engine->buatJurnalDariKitab(

@@ -340,7 +340,15 @@ class DetailsRelationManager extends RelationManager
                 TextColumn::make('nama_barang')
                     ->label('Barang')
                     ->getStateUsing(fn ($record) => $record->barang?->nama_barang ?? $record->nama_barang ?? '-')
-                    ->description(fn ($record) => empty($record->barang_id) ? 'Belum terhubung master barang' : null)
+                    ->description(function ($record) {
+                        if (!empty($record->barang_id)) {
+                            return null;
+                        }
+
+                        return $record->kategori_barang === 'custom'
+                            ? 'Barang Lain-lain / Manual'
+                            : 'Belum terhubung master barang';
+                    })
                     ->searchable(query: function (Builder $query, string $search) {
                         $query->where('nama_barang', 'like', "%{$search}%")
                               ->orWhereHas('barang', fn ($q) => $q->where('nama_barang', 'like', "%{$search}%"));
