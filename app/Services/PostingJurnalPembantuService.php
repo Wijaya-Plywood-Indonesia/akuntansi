@@ -120,7 +120,7 @@ class PostingJurnalPembantuService
                     // kalau catatan user mengandung "|" (mis. catatan pelunasan digabung
                     // "catatan lama | catatan baru") dan dulu salah terbaca sebagai Nama.
                     // Nama selalu diambil dari nama_pihak item (= nama customer).
-                    if (in_array($h->modul_asal, ['penjualan_triplek', 'pelunasan_penjualan'], true)) {
+                    if (in_array($h->modul_asal, ['penjualan_triplek', 'pelunasan_penjualan', 'penjualan_return'], true)) {
                         $parsedNama = null;
                     }
 
