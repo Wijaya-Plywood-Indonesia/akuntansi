@@ -147,10 +147,12 @@ class PembeliansInfolist
                                         return new HtmlString($html);
                                     })
                             ),
-                    ]),
 
-                Section::make('Riwayat / Metode Pembayaran')
-                    ->description('Detail pembayaran untuk transaksi ini.')
+                        Section::make('Riwayat / Metode Pembayaran')
+                            ->description('Detail pembayaran untuk transaksi ini.')
+                            ->collapsible()
+                            ->collapsed()
+                            ->columnSpanFull()
                     ->schema([
                         // Asumsi: Relasi hasMany di Model Pembelian bernama 'pembayarans' atau 'metodePembayarans'
                         // Silakan sesuaikan nama string di bawah ini dengan nama relasi di model Pembelian Anda
@@ -215,6 +217,7 @@ class PembeliansInfolist
                                     ->placeholder('Tidak ada catatan.'),
                             ])
                             ->columns(3) // Tampilan akan dipecah jadi 3 kolom agar hemat ruang
+                    ]),
                     ]),
             ]);
     }

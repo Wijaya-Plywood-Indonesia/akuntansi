@@ -453,10 +453,13 @@
                                                     <input
                                                         type="text"
                                                         :value="format(harga)"
+                                                        inputmode="decimal"
                                                         @input="
-                                                                let raw = $event.target.value.replace(/\D/g, '');
-                                                                harga = raw ? parseInt(raw) : 0;
-                                                                $el.value = format(harga);
+                                                                let clean = $event.target.value.replace(/[^0-9,]/g, '');
+                                                                let p = clean.split(',');
+                                                                clean = p[0] + (p.length > 1 ? ',' + p.slice(1).join('').slice(0, 2) : '');
+                                                                harga = clean ? parseFloat(clean.replace(',', '.')) : 0;
+                                                                $el.value = format(clean);
                                                             "
                                                         class="w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md py-1 px-2 text-xs font-bold text-right focus:ring-2 focus:ring-primary-500/10 dark:text-white outline-none" />
                                                 </td>
@@ -571,11 +574,14 @@
                                                 <div class="relative flex items-center">
                                                     <span class="absolute left-3 text-[9px] font-black text-gray-450">Rp</span>
                                                     <input type="text"
-                                                        :value="formatHarga(harga)"
+                                                        :value="formatQty(harga)"
+                                                        inputmode="decimal"
                                                         @input="
-                                                             let raw = $event.target.value.replace(/\D/g, '');
-                                                             harga = raw ? parseInt(raw) : 0;
-                                                             $el.value = formatHarga(harga);
+                                                             let clean = $event.target.value.replace(/[^0-9,]/g, '');
+                                                             let p = clean.split(',');
+                                                             clean = p[0] + (p.length > 1 ? ',' + p.slice(1).join('').slice(0, 2) : '');
+                                                             harga = clean ? parseFloat(clean.replace(',', '.')) : 0;
+                                                             $el.value = formatQty(clean);
                                                          "
                                                         class="w-full bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl py-2 px-3 text-sm font-black text-right focus:ring-2 focus:ring-primary-500/10 dark:text-white transition-all outline-none" />
                                                 </div>
