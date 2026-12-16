@@ -130,10 +130,28 @@ class ReturnPenjualanApiController extends Controller
                     throw new \RuntimeException("Nota penjualan '{$validated['no_nota']}' belum terdaftar di Akuntansi. Silakan sinkronkan penjualan terlebih dahulu.");
                 }
 
-                // Default akun pengembalian
-                $akunPengembalian = $validated['akun_pengembalian'] ?: JurnalReturnPenjualanService::getDefaultAkunPengembalian();
-                $refundConfig = JurnalReturnPenjualanService::getAkunRefundConfig($akunPengembalian);
-                $metode = $validated['metode_pembayaran'] ?: $refundConfig['metode'];
+                // Cek apakah nota penjualan asal belum lunas (status_transaksi === 'PIUTANG')
+                $isBelumLunas = strtoupper((string) ($penjualan->status_transaksi ?? '')) === 'PIUTANG';
+
+                if ($isBelumLunas) {
+                    $akunPiutang = \App\Models\BukuKitabAkun::whereHas('bukuKitab', function ($q) {
+                            $q->where('is_active', true)->where('kode', 'like', 'retur_%');
+                        })
+                        ->where('posisi', 'k')
+                        ->where('nama_akun', 'like', '%PIUTANG%')
+                        ->value('no_akun');
+
+                    $akunPengembalian = $akunPiutang ?: ($validated['akun_pengembalian'] ?: JurnalReturnPenjualanService::getDefaultAkunPengembalian());
+                    $refundConfig = $akunPiutang
+                        ? ['nama' => 'Piutang Usaha', 'metode' => 'PIUTANG']
+                        : JurnalReturnPenjualanService::getAkunRefundConfig($akunPengembalian);
+                    $metode = $akunPiutang ? 'PIUTANG' : ($validated['metode_pembayaran'] ?: $refundConfig['metode']);
+                } else {
+                    // Default akun pengembalian
+                    $akunPengembalian = $validated['akun_pengembalian'] ?: JurnalReturnPenjualanService::getDefaultAkunPengembalian();
+                    $refundConfig = JurnalReturnPenjualanService::getAkunRefundConfig($akunPengembalian);
+                    $metode = $validated['metode_pembayaran'] ?: $refundConfig['metode'];
+                }
 
                 $user = User::first();
                 $userId = $user ? $user->id : 1;
@@ -249,7 +267,7 @@ class ReturnPenjualanApiController extends Controller
                     'no_retur' => $validated['no_retur'],
                     'no_nota' => $penjualan->no_nota,
                     'tanggal' => $validated['tanggal'] ? date('Y-m-d H:i:s', strtotime($validated['tanggal'])) : now(),
-                    'nama_customer' => $validated['nama_customer'] ?? ($penjualan->nama_customer ?: 'Pelanggan'),
+                    'nama_customer' => $penjualan->nama_customer ?: ($validated['nama_customer'] ?? 'Pelanggan'),
                     'is_member' => (bool) $penjualan->is_member,
                     'alamat' => $validated['alamat'] ?? $penjualan->alamat,
                     'metode_pembayaran' => $metode,

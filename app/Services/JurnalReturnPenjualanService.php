@@ -533,6 +533,53 @@ class JurnalReturnPenjualanService
                 itemBreakdown: $itemBreakdown,
                 splitHeaderPerBarang: $splitHeaderPerBarang,
             );
+
+            // Jika HPP masih 0, tetap tampilkan baris Persediaan & HPP (nilai 0) agar akuntan bisa mengisi manual
+            if ((float) ($context['hpp'] ?? 0) <= 0) {
+                $refHeader = JurnalPembantuHeader::where('no_dokumen', $noDokumen)
+                    ->where('modul_asal', 'penjualan_return')
+                    ->first();
+
+                if ($refHeader) {
+                    $kitabRows = BukuKitab::where('kode', $kodeKitab)->with('akunDetail')->first()?->akunDetail ?? collect();
+                    foreach ($kitabRows as $baris) {
+                        $var = $baris->variabel_nilai;
+                        $isPersediaanOrHpp = $var === 'hpp' || str_starts_with((string) $var, 'persediaan_') || str_contains((string) $var, 'persediaan');
+                        if (! $isPersediaanOrHpp) {
+                            continue;
+                        }
+
+                        $newHeader = JurnalPembantuHeader::create([
+                            'no_jurnal_pembantu' => $refHeader->no_jurnal_pembantu,
+                            'jurnal' => $refHeader->jurnal,
+                            'no_dokumen' => $noDokumen,
+                            'tgl_transaksi' => $refHeader->tgl_transaksi,
+                            'modul_asal' => 'penjualan_return',
+                            'jenis_transaksi' => $refHeader->jenis_transaksi,
+                            'no_akun' => $baris->no_akun,
+                            'nama_akun' => $baris->nama_akun,
+                            'posisi' => $baris->posisi,
+                            'total_nilai' => 0,
+                            'status' => JurnalPembantuHeader::STATUS_DRAFT,
+                            'dibuat_oleh' => $refHeader->dibuat_oleh ?? $userId,
+                            'user_id' => $userId,
+                            'jenis_pihak' => $refHeader->jenis_pihak,
+                            'nama_pihak' => $refHeader->nama_pihak,
+                            'pihak_id' => $refHeader->pihak_id,
+                            'keterangan' => $baris->keterangan ?: "Retur Penjualan | Ref: {$return->no_nota}",
+                        ]);
+
+                        JurnalPembantuItem::create([
+                            'jurnal_pembantu_header_id' => $newHeader->id,
+                            'nama_barang' => $return->details->first()?->nama_barang,
+                            'banyak' => (float) ($return->details->first()?->qty ?? 0),
+                            'harga' => 0,
+                            'total' => 0,
+                            'keterangan' => $newHeader->keterangan,
+                        ]);
+                    }
+                }
+            }
         });
     }
 
