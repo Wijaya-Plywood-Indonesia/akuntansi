@@ -19,6 +19,14 @@ class ListAkunGroups extends ListRecords
      * Grup root sendiri selalu tipe = null (murni pengelompokan, tidak
      * dihitung langsung di Laba Rugi — yang dihitung adalah children-nya).
      */
+    /**
+     * Grup bantu "[Arus Kas] ..." hanya dipakai halaman Rekap Arus Kas LAMA
+     * (sudah disembunyikan dari menu). Halaman Arus Kas yang dipakai sekarang
+     * tidak membaca grup ini. false = "Sinkron Akun Baru" tidak lagi
+     * membuat/mengisi grup tersebut. Ubah ke true untuk mengaktifkan lagi.
+     */
+    private const SINKRON_GRUP_ARUS_KAS = false;
+
     private const PARENT_GROUPS = [
         'AKTIVA'    => ['order' => 1],
         'LABA RUGI' => ['order' => 1],
@@ -108,7 +116,7 @@ class ListAkunGroups extends ListRecords
                 ->color('warning')
                 ->requiresConfirmation()
                 ->modalHeading('Sinkronisasi Akun Otomatis')
-                ->modalDescription('Aksi ini akan memasukkan Anak Akun ke Grup Akun struktural (Aktiva Lancar/Pasiva/Laba Rugi), grup bantu Arus Kas berbasis prefix, DAN grup bantu Arus Kas dengan kurasi manual (Piutang/Utang/Modal, Persediaan, DP Penjualan, Biaya Operasional Lain) — termasuk membuat grup yang belum ada. Lanjutkan?')
+                ->modalDescription('Aksi ini akan memasukkan Anak Akun ke Grup Akun struktural (Aktiva Lancar/Pasiva/Laba Rugi), termasuk membuat grup struktural yang belum ada. Lanjutkan?')
                 ->action(function () {
                     $this->syncAnakAkunToGroup();
                 }),
@@ -277,6 +285,9 @@ class ListAkunGroups extends ListRecords
                 if (isset($leafCache[$def['nama']])) {
                     continue;
                 }
+                if (! self::SINKRON_GRUP_ARUS_KAS && ! empty($def['kategori_arus_kas'])) {
+                    continue; // grup bantu Arus Kas lama: tidak dibuat/diisi lagi
+                }
 
                 $parentGroup = $def['parent'] ? ($parentCache[$def['parent']] ?? null) : null;
 
@@ -312,7 +323,7 @@ class ListAkunGroups extends ListRecords
             foreach ($daftarDef as $def) {
                 $targetGroup = $leafCache[$def['nama']] ?? null;
                 if (! $targetGroup) {
-                    continue;
+                    continue; // termasuk grup bantu Arus Kas yang dinonaktifkan
                 }
 
                 $result = $targetGroup->anakAkuns()->syncWithoutDetaching([$anakAkun->id]);
@@ -330,7 +341,7 @@ class ListAkunGroups extends ListRecords
         // Peta kode_anak_akun => id, sekali tarik, dipakai untuk semua grup eksplisit.
         $anakAkunByKode = AnakAkun::pluck('id', 'kode_anak_akun');
 
-        foreach (self::EXPLICIT_ARUS_KAS_GROUPS as $nama => $def) {
+        foreach (self::SINKRON_GRUP_ARUS_KAS ? self::EXPLICIT_ARUS_KAS_GROUPS : [] as $nama => $def) {
             [$group, $baru] = $this->cariAtauBuatEksplisit($semuaGroup, $nama, $def);
 
             if ($baru) {
@@ -359,7 +370,7 @@ class ListAkunGroups extends ListRecords
         // 3. Notifikasi hasil
         // ══════════════════════════════════════════════════════════
 
-        $bodyLines = ["Berhasil mensinkronkan <strong>{$syncedCount}</strong> pendaftaran Anak Akun baru ke Akun Group (struktural + arus kas)."];
+        $bodyLines = ["Berhasil mensinkronkan <strong>{$syncedCount}</strong> pendaftaran Anak Akun baru ke Akun Group."];
 
         if (! empty($grupBaruDibuat)) {
             $daftarGrupBaru = implode(', ', array_unique($grupBaruDibuat));
