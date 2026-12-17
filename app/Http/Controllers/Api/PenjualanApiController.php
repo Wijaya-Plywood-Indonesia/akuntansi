@@ -274,6 +274,34 @@ class PenjualanApiController extends Controller
             return $barang;
         }
 
+        // 1b. Jika nama barang adalah Log Core (contoh: "Log Core 130", "Log Core - 130 cm - Sengon", "logcore 260")
+        if (preg_match('/\blog\s*[_-]?\s*core\b/i', $clean)) {
+            if (preg_match('/\b130\b/', $clean)) {
+                $foundLogCore = Barang::where('nama_barang', 'logcore 130')
+                    ->orWhere('kode_barang', 'logcore 130')
+                    ->orWhere('nama_barang', 'like', '%logcore%130%')
+                    ->first();
+                if ($foundLogCore) {
+                    return $foundLogCore;
+                }
+            }
+
+            if (preg_match('/\b260\b/', $clean)) {
+                $foundLogCore = Barang::where('nama_barang', 'logcore 260')
+                    ->orWhere('kode_barang', 'logcore 260')
+                    ->orWhere('nama_barang', 'like', '%logcore%260%')
+                    ->first();
+                if ($foundLogCore) {
+                    return $foundLogCore;
+                }
+            }
+
+            $fallbackLogCore = Barang::where('nama_barang', 'like', '%logcore%')->first();
+            if ($fallbackLogCore) {
+                return $fallbackLogCore;
+            }
+        }
+
         // 2. Jika nama barang dari format Plywood ERP (contoh: "Plywood - 18 mm - Meranti - KW BETTER" atau "18 mm KW BETTER")
         $isPlywoodFormat = stripos($clean, 'plywood') !== false || preg_match('/\b\d+(?:\.\d+)?\s*mm\b/i', $clean);
         if ($isPlywoodFormat) {
