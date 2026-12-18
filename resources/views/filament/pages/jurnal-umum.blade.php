@@ -1929,7 +1929,7 @@
                                         <button type="button" wire:click="tampilkanJurnalTidakBalance"
                                             title="Klik untuk menampilkan jurnal yang menyebabkan selisih"
                                             class="inline-flex items-center gap-1 text-[10px] text-red-600 dark:text-red-400 font-black whitespace-nowrap underline decoration-dotted underline-offset-2 hover:text-red-700 cursor-pointer">
-                                            Selisih: Rp {{ number_format($selisihDB, 0, ',', '.') }}
+                                            Selisih: Rp {{ number_format($selisihDB, $selisihDB < 1 ? 2 : 0, ',', '.') }}
                                             <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
                                                     d="M9 5l7 7-7 7" />
@@ -1938,7 +1938,7 @@
                                     @else
                                         <span
                                             class="text-[9px] text-amber-600 dark:text-amber-400 font-bold whitespace-nowrap">Selisih:
-                                            Rp {{ number_format($selisihDB, 0, ',', '.') }}</span>
+                                            Rp {{ number_format($selisihDB, $selisihDB < 1 ? 2 : 0, ',', '.') }}</span>
                                     @endif
                                 </div>
                             @endif
@@ -2737,7 +2737,7 @@
                                                     </svg>
                                                     <span
                                                         class="text-[10px] text-amber-700 dark:text-amber-400 font-bold normal-case tracking-normal whitespace-nowrap">Selisih:
-                                                        Rp {{ number_format($selisihDB, 0, ',', '.') }}</span>
+                                                        Rp {{ number_format($selisihDB, $selisihDB < 1 ? 2 : 0, ',', '.') }}</span>
                                                 </div>
                                             </div>
                                         @endif
