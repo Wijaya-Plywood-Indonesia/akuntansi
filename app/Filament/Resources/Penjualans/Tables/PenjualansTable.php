@@ -28,10 +28,17 @@ class PenjualansTable
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->orderByRaw('validated_by IS NOT NULL ASC'))
             ->columns([
+                TextColumn::make('no_urut')
+                    ->label('No. Urut')
+                    ->placeholder('-')
+                    ->sortable()
+                    ->searchable(),
                 TextColumn::make('no_nota')
                     ->label('No. SJ')
                     ->searchable()
                     ->sortable(),
+
+                
 
                 TextColumn::make('status_transaksi')
                     ->label('Status')

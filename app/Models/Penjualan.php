@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class Penjualan extends Model
 {
@@ -44,6 +45,7 @@ class Penjualan extends Model
 
     protected $casts = [
         'urutan' => 'integer',
+        'no_urut' => 'integer',
         'tanggal' => 'datetime',
         'sub_total' => 'decimal:2',
         'ppn_persen' => 'decimal:2',
@@ -62,6 +64,37 @@ class Penjualan extends Model
     ];
 
     public const STATUS_DIBATALKAN = 'DIBATALKAN';
+
+    /**
+     * Nomor URUT BERKELANJUTAN (kolom `no_urut`): dimulai 1 dari Desember 2026,
+     * naik terus tanpa reset tiap bulan, dan TIDAK peduli status (lunas / batal /
+     * piutang tetap memakai nomornya). Terpisah dari `no_nota` ("SJ 1202-01")
+     * yang tampil di web dan tidak diubah sama sekali.
+     *
+     * Diambil dari tabel penghitung dengan kunci baris (lockForUpdate) di dalam
+     * transaksi yang sama dengan pembuatan nota: dua nota yang dibuat bersamaan
+     * tidak akan mendapat nomor yang sama, dan kalau transaksi dibatalkan
+     * (rollback) nomornya ikut kembali.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (Penjualan $p) {
+            if (! empty($p->no_urut)) {
+                return;
+            }
+
+            DB::transaction(function () use ($p) {
+                $row = DB::table('penjualan_no_urut')->lockForUpdate()->first();
+                if (! $row) {
+                    DB::table('penjualan_no_urut')->insert(['id' => 1, 'terakhir' => 0]);
+                    $row = DB::table('penjualan_no_urut')->lockForUpdate()->first();
+                }
+                $baru = (int) $row->terakhir + 1;
+                DB::table('penjualan_no_urut')->where('id', $row->id)->update(['terakhir' => $baru]);
+                $p->no_urut = $baru;
+            });
+        });
+    }
 
     /**
      * Hanya nota yang TIDAK dibatalkan. Status NULL (nota POS yang belum
