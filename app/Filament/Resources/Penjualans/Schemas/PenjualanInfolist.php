@@ -26,6 +26,11 @@ class PenjualanInfolist
                             ->weight(FontWeight::Bold)
                             ->copyable(),
 
+                        TextEntry::make('no_urut')
+                            ->label('No. Urut')
+                            ->placeholder('-')
+                            ->weight(FontWeight::Bold),
+
                         TextEntry::make('nama_customer')
                             ->label('Nama')
                             ->weight(FontWeight::Bold),

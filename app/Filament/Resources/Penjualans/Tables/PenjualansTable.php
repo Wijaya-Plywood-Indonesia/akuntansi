@@ -33,6 +33,12 @@ class PenjualansTable
                     ->searchable()
                     ->sortable(),
 
+                TextColumn::make('no_urut')
+                    ->label('No. Urut')
+                    ->placeholder('-')
+                    ->sortable()
+                    ->searchable(),
+
                 TextColumn::make('status_transaksi')
                     ->label('Status')
                     ->badge()
