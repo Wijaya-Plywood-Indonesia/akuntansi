@@ -303,7 +303,9 @@ class PenjualanApiController extends Controller
         }
 
         // 2. Jika nama barang dari format Plywood ERP (contoh: "Plywood - 18 mm - Meranti - KW BETTER" atau "18 mm KW BETTER")
-        $isPlywoodFormat = stripos($clean, 'plywood') !== false || preg_match('/\b\d+(?:\.\d+)?\s*mm\b/i', $clean);
+        // Lewati jika memiliki dimensi P x L x T (Veneer)
+        $hasVeneerDim = (bool) preg_match('/\d+\s*(?:mm)?\s*x\s*\d+\s*(?:mm)?\s*x\s*\d+(?:\.\d+)?\s*(?:mm)?/i', $clean);
+        $isPlywoodFormat = !$hasVeneerDim && (stripos($clean, 'plywood') !== false || preg_match('/\b\d+(?:\.\d+)?\s*mm\b/i', $clean));
         if ($isPlywoodFormat) {
             preg_match('/(\d+(?:\.\d+)?)\s*mm/i', $clean, $mThick);
             $tebal = $mThick[1] ?? '';
@@ -344,8 +346,6 @@ class PenjualanApiController extends Controller
                     ->orWhere('nama_barang', 'like', "{$targetPattern}%")
                     ->orWhere('nama_barang', $fallbackPattern)
                     ->orWhere('nama_barang', 'like', "{$fallbackPattern}%")
-                    ->orWhere('nama_barang', 'like', "{$tebal}mm%{$grade}%")
-                    ->orWhere('nama_barang', 'like', "{$tebal} mm%{$grade}%")
                     ->orderByRaw("
                         CASE 
                             WHEN LOWER(nama_barang) = ? THEN 1
@@ -377,7 +377,8 @@ class PenjualanApiController extends Controller
         }
 
         // 3. Jika nama barang dari format Veneer ERP (contoh: "Veneer Jadi - 244mm x 122mm x 0.5mm - Sengon - KW 1")
-        if (stripos($clean, 'veneer') !== false) {
+        // atau format Plywood ERP yang sebenarnya berdimensi P x L x T (Veneer)
+        if (stripos($clean, 'veneer') !== false || $hasVeneerDim) {
             $tipe = 'Jadi';
             if (stripos($clean, 'kering') !== false) {
                 $tipe = 'Kering';
@@ -403,9 +404,13 @@ class PenjualanApiController extends Controller
                 $kodeKayu = 'J';
             }
 
-            // Ekstrak Grade: KW 1 -> grade 1, KW 2 -> grade 2, Grade A -> grade A / grade 1, dst.
-            preg_match('/(?:kw|grade)\s*([a-zA-Z0-9]+)/i', $clean, $mGrade);
-            $gradeStr = $mGrade[1] ?? '';
+            // Ekstrak Grade: KW 1 -> grade 1, KW 2 -> grade 2, atau kode grade standalone (BTR, B2B, B1, AF, UTY)
+            $gradeStr = '';
+            if (preg_match('/(?:kw|grade)\s*([a-zA-Z0-9]+)/i', $clean, $mGrade)) {
+                $gradeStr = $mGrade[1];
+            } elseif (preg_match('/\b(BTR|B2B|B1|AF|UTY)\b/i', $clean, $mGrade)) {
+                $gradeStr = strtoupper($mGrade[1]);
+            }
 
             $qVeneer = Barang::query()
                 ->where('nama_barang', 'like', "Veneer {$tipe}%");
@@ -422,7 +427,7 @@ class PenjualanApiController extends Controller
             if ($gradeStr !== '') {
                 $qVeneer->where(function ($sub) use ($gradeStr) {
                     $sub->where('nama_barang', 'like', "%grade {$gradeStr}%")
-                        ->orWhere('nama_barang', 'like', "% {$gradeStr}%");
+                        ->orWhere('nama_barang', 'like', "% {$gradeStr}");
                 });
             }
 
@@ -434,7 +439,10 @@ class PenjualanApiController extends Controller
             // Fallback veneer jika dimensi tidak full cocok: cari dengan kata kunci fleksibel
             $fallbackVeneer = Barang::where('nama_barang', 'like', "Veneer {$tipe}%")
                 ->when($t !== '', fn ($q) => $q->where('nama_barang', 'like', "%{$t}mm%"))
-                ->when($gradeStr !== '', fn ($q) => $q->where('nama_barang', 'like', "%{$gradeStr}%"))
+                ->when($gradeStr !== '', fn ($q) => $q->where(function ($sub) use ($gradeStr) {
+                    $sub->where('nama_barang', 'like', "%grade {$gradeStr}%")
+                        ->orWhere('nama_barang', 'like', "% {$gradeStr}");
+                }))
                 ->first();
 
             if ($fallbackVeneer) {
