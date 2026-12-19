@@ -87,10 +87,22 @@ class ViewPembelians extends ViewRecord
 
                     try {
                         DB::transaction(function () use ($record, $validatorId) {
-                            $record->update([
+                            $dataValidasi = [
                                 'validated_by' => $validatorId,
                                 'tanggal_validasi' => now(),
-                            ]);
+                            ];
+
+                            // Nota yang pernah "Batal Validasi" statusnya dikembalikan ke 'draft'.
+                            // Saat divalidasi lagi, status dihitung ulang dari nominal yang sudah dibayar.
+                            if ($record->status === Pembelian::STATUS_DRAFT) {
+                                $terbayar = (float) $record->metodePembayarans()->sum('amount');
+                                $grand = (float) $record->grand_total;
+                                $dataValidasi['status'] = $terbayar <= 0
+                                    ? Pembelian::STATUS_HUTANG
+                                    : ($terbayar < $grand ? Pembelian::STATUS_CICILAN : Pembelian::STATUS_LUNAS);
+                            }
+
+                            $record->update($dataValidasi);
 
                             app(JurnalPembelianTriplekService::class)
                                 ->buatJurnalPembelian($record, $validatorId);
