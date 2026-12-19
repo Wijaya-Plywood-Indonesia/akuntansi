@@ -46,6 +46,7 @@ class JurnalPembantuItem extends Model
     const JENIS_PIHAK = [
         'pelanggan' => 'Pelanggan',
         'pemasok' => 'Pemasok',
+        'supplier' => 'Supplier',
         'karyawan' => 'Karyawan',
         'produksi' => 'Produksi',
         'lain' => 'Lain-lain',
