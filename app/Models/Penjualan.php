@@ -89,7 +89,8 @@ class Penjualan extends Model
                     DB::table('penjualan_no_urut')->insert(['id' => 1, 'terakhir' => 0]);
                     $row = DB::table('penjualan_no_urut')->lockForUpdate()->first();
                 }
-                $baru = (int) $row->terakhir + 1;
+                // Lanjut dari nomor TERBESAR yang ada sekarang (kalau nota terakhir dihapus, nomornya dipakai lagi).
+                $baru = (int) DB::table('penjualans')->max('no_urut') + 1;
                 DB::table('penjualan_no_urut')->where('id', $row->id)->update(['terakhir' => $baru]);
                 $p->no_urut = $baru;
             });
