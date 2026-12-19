@@ -167,14 +167,24 @@ class JurnalPembantuItemRelationManager extends RelationManager
                         // ── Selector Barang (dengan ID) ──────────────
                         Select::make('id_barang')
                             ->label('ID Barang')
-                            ->options(
-                                fn() => Barang::where('is_active', true)
+                            ->getSearchResultsUsing(
+                                fn (string $search) => Barang::query()
+                                    ->where(function ($q) use ($search) {
+                                        $q->where('kode_barang', 'like', "%{$search}%")
+                                            ->orWhere('nama_barang', 'like', "%{$search}%");
+                                    })
                                     ->orderBy('kode_barang')
+                                    ->limit(50)
                                     ->get()
-                                    ->mapWithKeys(fn($b) => [
+                                    ->mapWithKeys(fn ($b) => [
                                         $b->id => "[{$b->kode_barang}]  {$b->nama_barang}",
                                     ])
+                                    ->all()
                             )
+                            ->getOptionLabelUsing(function ($value) {
+                                $b = Barang::find($value);
+                                return $b ? "[{$b->kode_barang}]  {$b->nama_barang}" : null;
+                            })
                             ->searchable()
                             ->nullable()
                             ->native(false)
