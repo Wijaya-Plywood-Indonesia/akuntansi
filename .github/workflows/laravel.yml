@@ -1,6 +1,6 @@
 # ============================================================
 # Deploy Akuntansi
-# VERSI: 2026-12-19-v6   <-- ubah angka ini tiap edit, lalu cek di log
+# VERSI: 2026-12-19-v7   <-- ubah angka ini tiap edit, lalu cek di log
 # ============================================================
 name: Deploy Akuntansi
 
@@ -30,7 +30,7 @@ jobs:
         id: r
         run: |
           # Penanda: kalau baris ini tidak muncul di log, workflow versi lama yang jalan
-          echo "### WORKFLOW VERSI 2026-12-19-v6 ###"
+          echo "### WORKFLOW VERSI 2026-12-19-v7 ###"
           echo "### commit workflow: ${GITHUB_SHA} (ref: ${GITHUB_REF}) ###"
 
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -55,7 +55,7 @@ jobs:
           script_stop: true
           script: |
             set -eo pipefail
-            echo "### SCRIPT SERVER VERSI 2026-12-19-v6 ###"
+            echo "### SCRIPT SERVER VERSI 2026-12-19-v7 ###"
             echo ">> ref=$GIT_REF"
 
             cd "$HOME/apps/$APP_DIR"
@@ -71,7 +71,8 @@ jobs:
             fi
             echo ">> commit di server: $(git log -1 --oneline)"
 
-            run() { docker compose run --rm -T --no-deps "$APP_SERVICE" "$@"; }
+            dc() { docker compose -f docker-compose.local.yml --env-file .env.local "$@"; }
+            run() { dc run --rm -T --no-deps "$APP_SERVICE" "$@"; }
 
             # --- Dependency & database ---
             echo ">> composer install"
@@ -90,7 +91,7 @@ jobs:
             run php artisan queue:restart
 
             # restart app container agar opcache & cache terbaru dimuat
-            docker compose restart "$APP_SERVICE"
+            dc restart "$APP_SERVICE"
 
             set +x
             echo ">> Deploy $APP_DIR ($GIT_REF) selesai"
