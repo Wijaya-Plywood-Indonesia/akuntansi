@@ -1,6 +1,6 @@
 # ============================================================
 # Deploy Akuntansi
-# VERSI: 2026-11-30-v5   <-- ubah angka ini tiap edit, lalu cek di log
+# VERSI: 2026-12-19-v6   <-- ubah angka ini tiap edit, lalu cek di log
 # ============================================================
 name: Deploy Akuntansi
 
@@ -14,10 +14,6 @@ on:
         description: 'Branch atau tag yang di-deploy'
         required: true
         default: staging
-      run_shield:
-        description: 'Jalankan shield:generate?'
-        type: boolean
-        default: false
 
 concurrency:
   group: deploy-akuntansi
@@ -34,7 +30,7 @@ jobs:
         id: r
         run: |
           # Penanda: kalau baris ini tidak muncul di log, workflow versi lama yang jalan
-          echo "### WORKFLOW VERSI 2026-11-30-v5 ###"
+          echo "### WORKFLOW VERSI 2026-12-19-v6 ###"
           echo "### commit workflow: ${GITHUB_SHA} (ref: ${GITHUB_REF}) ###"
 
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -47,31 +43,20 @@ jobs:
         uses: appleboy/ssh-action@v1.2.0
         env:
           APP_DIR: akuntansi
-          APP_CONTAINER: akuntansi-app-1
+          APP_SERVICE: app
           GIT_REF: ${{ steps.r.outputs.ref }}
-          EVENT_NAME: ${{ github.event_name }}
-          REF_TYPE: ${{ github.ref_type }}
-          INPUT_SHIELD: ${{ inputs.run_shield || 'false' }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
-          envs: APP_DIR,APP_CONTAINER,GIT_REF,EVENT_NAME,REF_TYPE,INPUT_SHIELD
+          command_timeout: 20m
+          envs: APP_DIR,APP_SERVICE,GIT_REF
           script_stop: true
           script: |
             set -eo pipefail
-            echo "### SCRIPT SERVER VERSI 2026-11-30-v5 ###"
-
-            # --- Tentukan apakah shield:generate dijalankan ---
-            # push ke staging -> skip | tag -> jalan | manual -> sesuai input
-            SHIELD=false
-            if [ "${EVENT_NAME:-}" = "workflow_dispatch" ]; then
-              SHIELD="${INPUT_SHIELD:-false}"
-            elif [ "${REF_TYPE:-}" = "tag" ]; then
-              SHIELD=true
-            fi
-            echo ">> ref=$GIT_REF shield=$SHIELD"
+            echo "### SCRIPT SERVER VERSI 2026-12-19-v6 ###"
+            echo ">> ref=$GIT_REF"
 
             cd "$HOME/apps/$APP_DIR"
 
@@ -86,26 +71,26 @@ jobs:
             fi
             echo ">> commit di server: $(git log -1 --oneline)"
 
+            run() { docker compose run --rm -T --no-deps "$APP_SERVICE" "$@"; }
+
             # --- Dependency & database ---
             echo ">> composer install"
-            docker exec "$APP_CONTAINER" composer install --no-dev --optimize-autoloader --no-interaction
+            run composer install --no-dev --optimize-autoloader --no-interaction
 
             echo ">> migrate"
-            docker exec "$APP_CONTAINER" php artisan migrate --force
+            run php artisan migrate --force
 
             # --- Dari sini trace aktif: tiap perintah tercetak dengan awalan "+" ---
             set -x
 
-            # shield:generate hanya untuk rilis/manual (berat untuk update kecil)
-            if [ "$SHIELD" = "true" ]; then
-              docker exec "$APP_CONTAINER" php artisan shield:generate --all --panel=admin   # sesuaikan ID panel
-            fi
-
             # cache config, route, view
-            docker exec "$APP_CONTAINER" php artisan optimize
+            run php artisan optimize
 
             # restart worker supaya memakai kode baru
-            docker exec "$APP_CONTAINER" php artisan queue:restart
+            run php artisan queue:restart
+
+            # restart app container agar opcache & cache terbaru dimuat
+            docker compose restart "$APP_SERVICE"
 
             set +x
             echo ">> Deploy $APP_DIR ($GIT_REF) selesai"
