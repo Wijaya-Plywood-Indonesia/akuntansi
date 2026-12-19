@@ -362,7 +362,8 @@ class JurnalPenjualanTriplekService
             $kodeAkunPendapatan = $detail->barang?->akunPendapatan?->kode_sub_anak_akun;
             $namaAkunPendapatan = $detail->barang?->akunPendapatan?->nama_sub_anak_akun;
 
-            $hargaJualBersih = $pengali > 0 ? round($subtotalDetail / $pengali, 4) : 0;
+            $hargaJualBersih = $pengali > 0 ? round($subtotalDetail / $pengali, 6) : 0;
+            $nominalAktual = $pengali > 0 ? round($pengali * $hargaJualBersih, 2) : round($subtotalDetail, 2);
 
             $breakdownPenjualan[] = [
                 'no_akun' => $kodeAkunPendapatan,
@@ -370,7 +371,7 @@ class JurnalPenjualanTriplekService
                 'nama_barang' => $namaBarangMaster,
                 'banyak' => $qty,
                 'harga' => $hargaJualBersih,
-                'nominal' => $subtotalDetail,
+                'nominal' => $nominalAktual,
                 'keterangan' => $namaBarangMaster,
             ] + $infoM3;
         }
