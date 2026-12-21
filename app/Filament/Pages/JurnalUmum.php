@@ -341,7 +341,7 @@ class JurnalUmum extends Page implements HasActions, HasForms
      */
     protected function hitungJurnalTidakBalance(): array
     {
-        $nilai = "CASE LOWER(hit_kbk) WHEN 'b' THEN banyak * harga WHEN 'm' THEN m3 * harga ELSE harga END";
+        $nilai = "ROUND(CASE LOWER(hit_kbk) WHEN 'b' THEN banyak * harga WHEN 'm' THEN m3 * harga ELSE harga END, 2)";
 
         return JurnalModel::query()
             ->whereNotNull('jurnal')
@@ -585,11 +585,14 @@ class JurnalUmum extends Page implements HasActions, HasForms
         $totals = $totalsQuery->selectRaw("
                 map,
                 SUM(
-                    CASE LOWER(hit_kbk)
-                        WHEN 'b' THEN banyak * harga
-                        WHEN 'm' THEN m3 * harga
-                        ELSE harga
-                    END
+                    ROUND(
+                        CASE LOWER(hit_kbk)
+                            WHEN 'b' THEN banyak * harga
+                            WHEN 'm' THEN m3 * harga
+                            ELSE harga
+                        END,
+                        2
+                    )
                 ) as total
             ")
             ->groupBy('map')
@@ -597,7 +600,7 @@ class JurnalUmum extends Page implements HasActions, HasForms
 
         $totalDebitDB = (float) ($totals[strtolower('d')] ?? 0);
         $totalKreditDB = (float) ($totals[strtolower('k')] ?? 0);
-        $isHistoryBalanced = abs($totalDebitDB - $totalKreditDB) < 0.01;
+        $isHistoryBalanced = abs(round($totalDebitDB) - round($totalKreditDB)) < 1;
         $selisihDB = abs($totalDebitDB - $totalKreditDB);
 
         // Untuk pewarnaan merah: kalau header Unbalanced, tandai juga baris
