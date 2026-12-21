@@ -3,7 +3,11 @@
 namespace App\Filament\Resources\Penjualans\RelationManagers;
 
 use App\Models\Barang;
+use App\Models\Kategori;
+use App\Models\Satuan;
+use App\Models\SubAnakAkun;
 use App\Services\StokPenyesuaianService;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -346,8 +350,14 @@ class DetailsRelationManager extends RelationManager
                         }
 
                         return $record->kategori_barang === 'custom'
-                            ? 'Barang Lain-lain / Manual'
-                            : 'Belum terhubung master barang';
+                            ? 'Barang Lain-lain / Manual (klik untuk buat master)'
+                            : 'Belum terhubung master barang (klik untuk buat master)';
+                    })
+                    ->color(fn ($record) => empty($record->barang_id) ? 'warning' : null)
+                    ->action(function ($record, $livewire): void {
+                        if (empty($record->barang_id)) {
+                            $livewire->mountTableAction('hubungkanMasterBarang', $record->getKey());
+                        }
                     })
                     ->searchable(query: function (Builder $query, string $search) {
                         $query->where('nama_barang', 'like', "%{$search}%")
@@ -480,6 +490,102 @@ class DetailsRelationManager extends RelationManager
                     ->after(fn () => $this->syncPenjualanTotal()),
             ])
             ->recordActions([
+                Action::make('hubungkanMasterBarang')
+                    ->label('Buat Master Barang')
+                    ->icon('heroicon-o-plus-circle')
+                    ->color('warning')
+                    ->visible(fn ($record) => empty($record->barang_id))
+                    ->modalHeading('Buat Master Barang Baru')
+                    ->modalDescription(fn ($record) => "Barang \"{$record->nama_barang}\" belum terhubung ke master barang. Lengkapi data di bawah untuk membuat master barang baru dan menghubungkannya.")
+                    ->form(function ($record) {
+                        $akunList = SubAnakAkun::query()
+                            ->orderBy('kode_sub_anak_akun')
+                            ->get(['id', 'kode_sub_anak_akun', 'nama_sub_anak_akun']);
+
+                        $akunOptions = $akunList
+                            ->mapWithKeys(fn ($a) => [$a->id => "{$a->kode_sub_anak_akun} - {$a->nama_sub_anak_akun}"])
+                            ->all();
+
+                        $defaultAkunPendapatan = $akunList->firstWhere('kode_sub_anak_akun', '4002.0')?->id;
+                        $defaultAkunHpp = $akunList->firstWhere('kode_sub_anak_akun', '5069.1')?->id;
+
+                        return [
+                            TextInput::make('nama_barang')
+                                ->label('Nama Barang')
+                                ->default($record->nama_barang)
+                                ->required()
+                                ->maxLength(255),
+                            TextInput::make('kode_barang')
+                                ->label('Kode Barang (Opsional)')
+                                ->maxLength(100),
+                            Select::make('id_kategori')
+                                ->label('Kategori')
+                                ->options(Kategori::pluck('nama_kategori', 'id'))
+                                ->searchable()
+                                ->preload(),
+                            Select::make('id_satuan')
+                                ->label('Satuan')
+                                ->options(Satuan::pluck('nama_satuan', 'id'))
+                                ->searchable()
+                                ->preload(),
+                            TextInput::make('harga_beli')
+                                ->label('Harga Beli / HPP')
+                                ->numeric()
+                                ->prefix('Rp')
+                                ->default(0)
+                                ->required(),
+                            TextInput::make('harga_jual')
+                                ->label('Harga Jual')
+                                ->numeric()
+                                ->prefix('Rp')
+                                ->default((float) ($record->harga_jual ?? 0))
+                                ->required(),
+                            Select::make('id_sub_anak_akun')
+                                ->label('Akun Persediaan')
+                                ->options($akunOptions)
+                                ->searchable(),
+                            Select::make('akun_pendapatan_id')
+                                ->label('Akun Pendapatan')
+                                ->options($akunOptions)
+                                ->default($defaultAkunPendapatan)
+                                ->searchable(),
+                            Select::make('akun_hpp_id')
+                                ->label('Akun HPP')
+                                ->options($akunOptions)
+                                ->default($defaultAkunHpp)
+                                ->searchable(),
+                        ];
+                    })
+                    ->action(function ($record, array $data): void {
+                        $kodeBarang = filled($data['kode_barang'] ?? null)
+                            ? trim((string) $data['kode_barang'])
+                            : 'BRG-' . date('ymd') . '-' . strtoupper(\Illuminate\Support\Str::random(4));
+
+                        $barang = Barang::create([
+                            'nama_barang' => $data['nama_barang'],
+                            'kode_barang' => $kodeBarang,
+                            'id_kategori' => $data['id_kategori'] ?? null,
+                            'id_satuan' => $data['id_satuan'] ?? null,
+                            'harga_beli' => (float) ($data['harga_beli'] ?? 0),
+                            'harga_jual' => (float) ($data['harga_jual'] ?? 0),
+                            'id_sub_anak_akun' => $data['id_sub_anak_akun'] ?? null,
+                            'akun_pendapatan_id' => $data['akun_pendapatan_id'] ?? null,
+                            'akun_hpp_id' => $data['akun_hpp_id'] ?? null,
+                            'is_active' => true,
+                        ]);
+
+                        $record->update([
+                            'barang_id' => $barang->id,
+                            'nama_barang' => $barang->nama_barang,
+                            'kategori_barang' => null,
+                        ]);
+
+                        Notification::make()
+                            ->title('Master Barang Dibuat')
+                            ->body("Barang \"{$barang->nama_barang}\" berhasil dibuat dan dihubungkan ke detail penjualan ini.")
+                            ->success()
+                            ->send();
+                    }),
                 EditAction::make()
                     ->mutateFormDataUsing(function (array $data): array {
                         try {
