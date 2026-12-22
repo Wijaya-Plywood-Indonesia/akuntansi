@@ -76,7 +76,9 @@ class NomorJurnalBulanan
     /** Nomor internal dari nomor yang dilihat user pada periode tertentu (null bila belum ada). */
     public static function cariInternal(string $periode, int $no): ?int
     {
-        $j = DB::table(self::TABEL)->where('periode', $periode)->where('no', $no)->value('jurnal');
+        $j = DB::table(self::TABEL)->where('periode', $periode)->where('no', $no)
+            ->whereExists(fn ($q) => $q->select(DB::raw(1))->from('jurnal_umums')->whereColumn('jurnal_umums.jurnal', self::TABEL.'.jurnal'))
+            ->value('jurnal');
 
         return $j !== null ? (int) $j : null;
     }
@@ -84,7 +86,11 @@ class NomorJurnalBulanan
     /** Nomor bulan berikutnya untuk periode ini (maks + 1). */
     public static function berikutnya(string $periode): int
     {
-        return (int) (DB::table(self::TABEL)->where('periode', $periode)->max('no') ?? 0) + 1;
+        // Hanya nomor yang jurnalnya MASIH ADA di Jurnal Umum. Nomor "yatim" (jurnalnya sudah
+        // dihapus) tidak dihitung, jadi nomor yang kosong karena dihapus dipakai lagi.
+        return (int) (DB::table(self::TABEL)->where('periode', $periode)
+            ->whereExists(fn ($q) => $q->select(DB::raw(1))->from('jurnal_umums')->whereColumn('jurnal_umums.jurnal', self::TABEL.'.jurnal'))
+            ->max('no') ?? 0) + 1;
     }
 
     /**
@@ -137,6 +143,11 @@ class NomorJurnalBulanan
 
         for ($i = 0; $i < 5; $i++) {
             $no = $diminta ?? self::berikutnya($periode);
+
+            // Singkirkan pemetaan yatim yang masih memegang nomor ini (unique periode+no).
+            DB::table(self::TABEL)->where('periode', $periode)->where('no', $no)
+                ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('jurnal_umums')->whereColumn('jurnal_umums.jurnal', self::TABEL.'.jurnal'))
+                ->delete();
 
             try {
                 DB::table(self::TABEL)->insert([
