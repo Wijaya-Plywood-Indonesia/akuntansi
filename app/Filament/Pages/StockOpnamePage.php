@@ -655,7 +655,12 @@ class StockOpnamePage extends Page implements HasForms
      ========================= */
 
     public static function canAccess(): bool
-    {
-        return auth()->user()?->hasAnyRole(['super_admin', 'manager']) ?? false;
-    }
+{
+    $user = auth()->user();
+
+    return (bool) (
+        $user?->hasAnyRole(['super_admin', 'manager'])
+        || $user?->can('View:StockOpnamePage')
+    );
+}
 }
