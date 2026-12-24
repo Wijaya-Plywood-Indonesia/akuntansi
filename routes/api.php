@@ -33,5 +33,10 @@ Route::post('/penjualan/store', [\App\Http\Controllers\Api\PenjualanApiControlle
 Route::post('/customer/resolve-or-create', [\App\Http\Controllers\Api\CustomerApiController::class, 'resolveOrCreate']);
 Route::get('/customer/list', [\App\Http\Controllers\Api\CustomerApiController::class, 'list']);
 
+// API Supplier dari ERP. Auth: header X-API-KEY.
+Route::post('/supplier/resolve-or-create', [\App\Http\Controllers\Api\SupplierApiController::class, 'resolveOrCreate']);
+Route::get('/supplier/list', [\App\Http\Controllers\Api\SupplierApiController::class, 'list']);
+Route::put('/supplier/{id}', [\App\Http\Controllers\Api\SupplierApiController::class, 'update']);
+
 // API Retur Penjualan dari ERP. Auth: header X-API-KEY.
 Route::post('/retur-penjualan/store', [\App\Http\Controllers\Api\ReturnPenjualanApiController::class, 'store']);
