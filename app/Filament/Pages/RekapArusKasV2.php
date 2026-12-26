@@ -4,9 +4,15 @@ namespace App\Filament\Pages;
 
 use App\Filament\Pages\JurnalUmum;
 use App\Services\ArusKasPerAkunService;
+use App\Exports\ArusKasKasExport;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Carbon\Carbon;
+use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\DatePicker;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Maatwebsite\Excel\Facades\Excel;
 use Filament\Support\Enums\Width;
 use UnitEnum;
 
@@ -161,6 +167,58 @@ class RekapArusKasV2 extends Page
         $kodeTerpilih = array_values(array_intersect(array_keys($this->daftarAkunKas), $this->akunTerpilih));
 
         $this->hasil = app(ArusKasPerAkunService::class)->hitung($start, $end, $kodeTerpilih);
+    }
+
+    /**
+     * Tombol "Export Excel": pilih rentang tanggal + kas/bank mana saja.
+     * Hasilnya satu sheet per kas/bank, berisi debit, kredit dan saldo berjalan.
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('exportKas')
+                ->label('Export Excel')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->color('success')
+                ->modalHeading('Export Arus Kas')
+                ->modalDescription('Pilih rentang tanggal dan kas/bank yang mau diexport. Setiap kas/bank menjadi satu sheet.')
+                ->modalSubmitActionLabel('Export')
+                ->fillForm(fn () => [
+                    'tgl_dari' => $this->tglDari ?: now()->format('Y-m-d'),
+                    'tgl_sampai' => $this->tglSampai ?: now()->format('Y-m-d'),
+                    'kas' => $this->akunTerpilih,
+                ])
+                ->form([
+                    DatePicker::make('tgl_dari')->label('Dari Tanggal')->native(true)->required(),
+                    DatePicker::make('tgl_sampai')->label('Sampai Tanggal')->native(true)->required(),
+                    CheckboxList::make('kas')
+                        ->label('Kas / Bank')
+                        ->options(fn () => collect($this->daftarAkunKas)
+                            ->mapWithKeys(fn ($nama, $kode) => [$kode => $nama.' ('.$kode.')'])
+                            ->all())
+                        ->columns(2)
+                        ->bulkToggleable()
+                        ->required(),
+                ])
+                ->action(function (array $data) {
+                    $dari = $data['tgl_dari'];
+                    $sampai = $data['tgl_sampai'];
+
+                    if (Carbon::parse($dari)->gt(Carbon::parse($sampai))) {
+                        Notification::make()->title('Tanggal "dari" tidak boleh lebih besar dari "sampai".')->danger()->send();
+
+                        return null;
+                    }
+
+                    // urutan kas mengikuti daftar, bukan urutan klik
+                    $kodeKas = array_values(array_intersect(array_keys($this->daftarAkunKas), $data['kas'] ?? []));
+
+                    return Excel::download(
+                        new ArusKasKasExport($dari, $sampai, $kodeKas),
+                        'Arus_Kas_'.$dari.'_sd_'.$sampai.'.xlsx'
+                    );
+                }),
+        ];
     }
 
     public function urlJurnal(string $noJurnal): string
