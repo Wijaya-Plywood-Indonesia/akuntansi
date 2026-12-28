@@ -25,11 +25,12 @@ class RekapPiutangService
     /**
      * @param  string[]|null  $sertakan  nama pelanggan yang ikut saja (huruf kecil); null = semua
      * @param  string[]  $kecualikan  nama pelanggan yang dikeluarkan (huruf kecil)
+     * @param  array<string,string[]>  $kecualikanAkun  nama (huruf kecil) => akun; nama itu dikeluarkan HANYA untuk akun tsb
      * @param  string[]  $akun  awalan nomor akun yang dibaca
      * @param  bool  $pasangPerAkun  pelunasan yang tetap tanpa pasangan dikurangkan dari piutang/hutang akun yang sama
      * @param  string  $sisiAwal  'd' = piutang (kiri = debit), 'k' = hutang (kiri = kredit)
      */
-    public function hitung(Carbon $dari, Carbon $sampai, string $mode, ?array $sertakan, array $kecualikan, array $akun = [self::PREFIX_AKUN], string $sisiAwal = 'd', bool $pasangPerAkun = false): array
+    public function hitung(Carbon $dari, Carbon $sampai, string $mode, ?array $sertakan, array $kecualikan, array $akun = [self::PREFIX_AKUN], string $sisiAwal = 'd', bool $pasangPerAkun = false, array $kecualikanAkun = []): array
     {
         // Mode "belum lunas": posisi per tanggal "sampai". Mode "periode": semua pelunasan yang sudah terjadi
         // untuk nota yang piutangnya timbul pada rentang (supaya pasangan lunasnya kelihatan).
@@ -63,6 +64,13 @@ class RekapPiutangService
         // Kelompokkan per nota
         $grup = [];
         foreach ($baris as $b) {
+            // Pihak tertentu dikeluarkan HANYA untuk akun tertentu (mis. Multijaya Forestindo: 2228.1 milik tab Piutang MJF).
+            foreach ($kecualikanAkun as $namaKec => $daftarAkun) {
+                if ($this->tanpaSpasi((string) $namaKec) === $this->tanpaSpasi((string) $b->nama)
+                    && in_array((string) $b->no_akun, $daftarAkun, true)) {
+                    continue 2;
+                }
+            }
             $kunci = $this->normal($b->no_dokumen) ?: 'jurnal-'.$b->jurnal.'|'.$b->no_akun.'|'.$this->normal($b->nama); // tanpa nota: per jurnal + akun + nama
             if (in_array($kunci, ['beban', 'hutang', 'piutang'], true)) { // dokumen umum dipakai banyak nota -> satu jurnal + nama = satu nota
                 $kunci .= '|'.$this->normal($b->nama).'|'.$b->jurnal;
