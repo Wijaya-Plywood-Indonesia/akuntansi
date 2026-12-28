@@ -935,7 +935,9 @@ class JurnalUmum extends Page implements HasActions, HasForms
 
         $hasil = app(\App\Services\RekapPiutangService::class)->hitung(
             \Carbon\Carbon::create(2000, 1, 1), now()->startOfDay(), $semua ? 'periode' : 'belum',
-            [mb_strtolower($nama)], [], $cfg['akun'], $cfg['awal'], true
+            [mb_strtolower($nama)], [], $cfg['akun'], $cfg['awal'], true,
+            // Sama dengan tab Hutang: titipan 2228.1 milik Multijaya Forestindo bukan pelunasan Hutang PPN dsb.
+            ($cfg['awal'] === 'k' && ! str_starts_with($noAkun, '2228')) ? ['multijaya forestindo' => ['2228.1']] : []
         );
 
         $opsi = [];
