@@ -33,6 +33,12 @@ abstract class PiutangSheetBase extends Component
     }
 
     /** @return string[] awalan nomor akun yang dibaca */
+    /** nama (huruf kecil) => akun yang dikeluarkan HANYA untuk akun itu */
+    protected function kecualikanAkun(): array
+    {
+        return [];
+    }
+
     protected function akun(): array
     {
         return [RekapPiutangService::PREFIX_AKUN];
@@ -69,7 +75,7 @@ abstract class PiutangSheetBase extends Component
             [$dari, $sampai] = [$sampai, $dari];
         }
 
-        $hasil = app(RekapPiutangService::class)->hitung($dari, $sampai, $this->mode, $this->sertakan(), $this->kecualikan(), $this->akun(), $this->sisiAwal(), $this->pasangPerAkun());
+        $hasil = app(RekapPiutangService::class)->hitung($dari, $sampai, $this->mode, $this->sertakan(), $this->kecualikan(), $this->akun(), $this->sisiAwal(), $this->pasangPerAkun(), $this->kecualikanAkun());
 
         // Nomor nota yang benar-benar punya halaman detail (Pembelian / Penjualan) -> link langsung.
         $docs = [];

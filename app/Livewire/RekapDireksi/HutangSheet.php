@@ -9,9 +9,10 @@ class HutangSheet extends PiutangSheetBase
         return 'Hutang';
     }
 
-    protected function kecualikan(): array
+    /** Multijaya Forestindo: akun 2228.1-nya milik tab Piutang MJF, tapi Hutang PPN (2191.1) tetap tampil di sini. */
+    protected function kecualikanAkun(): array
     {
-        return ['multijaya forestindo'];
+        return ['multijaya forestindo' => ['2228.1']];
     }
 
     protected function akun(): array
