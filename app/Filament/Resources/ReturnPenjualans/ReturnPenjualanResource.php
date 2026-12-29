@@ -26,7 +26,7 @@ class ReturnPenjualanResource extends Resource
 
     protected static ?string $navigationLabel = 'Retur Penjualan';
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowUturnLeft;
+    protected static string|BackedEnum|null $navigationIcon = null;
 
     protected static string|UnitEnum|null $navigationGroup = 'Transaksi';
 
