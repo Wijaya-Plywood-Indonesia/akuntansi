@@ -71,27 +71,21 @@ jobs:
             fi
             echo ">> commit di server: $(git log -1 --oneline)"
 
-            dc() { docker compose -f docker-compose.local.yml --env-file .env.local "$@"; }
-            run() { dc run --rm -T --no-deps "$APP_SERVICE" "$@"; }
-
-            # --- Dependency & database ---
+            # --- Dependency & database (shared-stack, zero downtime) ---
             echo ">> composer install"
-            run composer install --no-dev --optimize-autoloader --no-interaction
+            docker exec -u www-data shared-php-fpm composer install --working-dir="/var/www/$APP_DIR" --no-dev --optimize-autoloader --no-interaction
 
             echo ">> migrate"
-            run php artisan migrate --force
+            docker exec -u www-data shared-php-fpm php "/var/www/$APP_DIR/artisan" migrate --force
 
             # --- Dari sini trace aktif: tiap perintah tercetak dengan awalan "+" ---
             set -x
 
             # cache config, route, view
-            run php artisan optimize
+            docker exec -u www-data shared-php-fpm php "/var/www/$APP_DIR/artisan" optimize
 
-            # restart worker supaya memakai kode baru
-            run php artisan queue:restart
-
-            # restart app container agar opcache & cache terbaru dimuat
-            dc restart "$APP_SERVICE"
+            # restart worker supaya memakai kode baru (tanpa restart php-fpm)
+            docker exec shared-worker supervisorctl restart akuntansi-queue
 
             set +x
             echo ">> Deploy $APP_DIR ($GIT_REF) selesai"
