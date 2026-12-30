@@ -206,7 +206,10 @@ class PenjualanApiController extends Controller
 
                     // Jika barang_id belum ada, cari via resolver barang
                     if (!$barangId && !empty($item['nama_barang'])) {
-                        $barang = $this->resolveBarangByName($item['nama_barang']);
+                        $barang = $this->resolveBarangByName(
+                            $item['nama_barang'],
+                            $item['kategori_barang'] ?? null
+                        );
                         if ($barang) {
                             $barangId = $barang->id;
                         }
@@ -259,14 +262,16 @@ class PenjualanApiController extends Controller
     }
 
     /**
-     * Helper untuk menyelesaikan nama_barang ke Model Barang.
+     * Helper untuk menyelesaikan nama_barang ke Model Barang berdasarkan kategori.
      */
-    protected function resolveBarangByName(string $rawNama): ?Barang
+    protected function resolveBarangByName(string $rawNama, ?string $kategoriBarang = null): ?Barang
     {
         $clean = trim(preg_replace('/\s+/', ' ', $rawNama));
         if ($clean === '') {
             return null;
         }
+
+        $kategori = strtolower(trim((string) $kategoriBarang));
 
         // 1. Exact match
         $barang = Barang::where('nama_barang', $clean)->first();
@@ -274,8 +279,9 @@ class PenjualanApiController extends Controller
             return $barang;
         }
 
-        // 1b. Jika nama barang adalah Log Core (contoh: "Log Core 130", "Log Core - 130 cm - Sengon", "logcore 260")
-        if (preg_match('/\blog\s*[_-]?\s*core\b/i', $clean)) {
+        // 1b. Log Core (contoh: "Log Core 130", "Log Core - 130 cm - Sengon", "logcore 260")
+        $isLogCore = str_contains($kategori, 'log') || (bool) preg_match('/\blog\s*[_-]?\s*core\b/i', $clean);
+        if ($isLogCore) {
             if (preg_match('/\b130\b/', $clean)) {
                 $foundLogCore = Barang::where('nama_barang', 'logcore 130')
                     ->orWhere('kode_barang', 'logcore 130')
@@ -302,10 +308,15 @@ class PenjualanApiController extends Controller
             }
         }
 
-        // 2. Jika nama barang dari format Plywood ERP (contoh: "Plywood - 18 mm - Meranti - KW BETTER" atau "18 mm KW BETTER")
-        // Lewati jika memiliki dimensi P x L x T (Veneer)
+        // 2. Plywood ERP (contoh: "Plywood - 18 mm - Meranti - KW BETTER" atau "18 mm KW BETTER")
+        // Lewati jika kategori bukan plywood atau memiliki dimensi P x L x T (Veneer)
         $hasVeneerDim = (bool) preg_match('/\d+\s*(?:mm)?\s*x\s*\d+\s*(?:mm)?\s*x\s*\d+(?:\.\d+)?\s*(?:mm)?/i', $clean);
-        $isPlywoodFormat = !$hasVeneerDim && (stripos($clean, 'plywood') !== false || preg_match('/\b\d+(?:\.\d+)?\s*mm\b/i', $clean));
+        $isVeneer = str_contains($kategori, 'veneer') || stripos($clean, 'veneer') !== false || $hasVeneerDim;
+        $isPlywoodFormat = !$isVeneer && (
+            str_contains($kategori, 'plywood')
+            || stripos($clean, 'plywood') !== false
+            || preg_match('/\b\d+(?:\.\d+)?\s*mm\b/i', $clean)
+        );
         if ($isPlywoodFormat) {
             preg_match('/(\d+(?:\.\d+)?)\s*mm/i', $clean, $mThick);
             $tebal = $mThick[1] ?? '';
@@ -324,6 +335,8 @@ class PenjualanApiController extends Controller
                 $grade = 'fm';
             } elseif (stripos($clean, 'pg') !== false) {
                 $grade = 'pg';
+            } elseif (preg_match('/\baj\b/i', $clean)) {
+                $grade = 'aj';
             } elseif (preg_match('/(?:kw|grade)\s*([a-zA-Z0-9]+)/i', $clean, $mGr)) {
                 $grade = strtolower($mGr[1]);
             }
@@ -376,9 +389,9 @@ class PenjualanApiController extends Controller
             }
         }
 
-        // 3. Jika nama barang dari format Veneer ERP (contoh: "Veneer Jadi - 244mm x 122mm x 0.5mm - Sengon - KW 1")
-        // atau format Plywood ERP yang sebenarnya berdimensi P x L x T (Veneer)
-        if (stripos($clean, 'veneer') !== false || $hasVeneerDim) {
+        // 3. Veneer ERP (contoh: "Veneer Jadi - 244mm x 122mm x 0.5mm - Sengon - KW 1")
+        // atau format yang memiliki dimensi P x L x T
+        if ($isVeneer) {
             $tipe = 'Jadi';
             if (stripos($clean, 'kering') !== false) {
                 $tipe = 'Kering';
