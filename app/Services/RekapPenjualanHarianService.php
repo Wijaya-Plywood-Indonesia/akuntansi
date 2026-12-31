@@ -47,7 +47,8 @@ class RekapPenjualanHarianService
             $total = (float) $p->total;
             $totalPenjualan += $total;
 
-            $tunai = max(0.0, (float) $p->bayar_tunai - (float) $p->kembalian);
+            // Kembalian negatif (data nota yang keliru) dianggap 0 supaya uang diterima tidak terhitung dua kali.
+            $tunai = max(0.0, (float) $p->bayar_tunai - max(0.0, (float) $p->kembalian));
             $transfer = (float) $p->bayar_transfer;
 
             $rek = trim((string) $p->no_rekening);
