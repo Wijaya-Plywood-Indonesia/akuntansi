@@ -618,7 +618,7 @@
     {{-- MODAL LEVEL 1: Buku Pembantu Piutang/Utang/Campuran --}}
     <x-filament::modal id="piutang-pembeli-modal" width="5xl">
         <x-slot name="heading">
-            Buku Pembantu {{ $this->selectedBukuIsCampuran ? '' : ($this->selectedBukuIsUtang ? 'Utang' : 'Piutang') }}
+            Buku Pembantu {{ $this->selectedBukuIsCampuran ? '' : ($this->selectedBukuIsUtang ? 'Utang' : ($this->selectedPiutangSubAkun?->saldo_normal === 'kredit' ? 'Hutang' : 'Piutang')) }}
             @if ($this->selectedPiutangSubAkun)
                 <span style="font-weight:400; color:var(--tree-text-muted,#9aa0bb);">
                     — {{ $this->selectedPiutangSubAkun->kode_sub_anak_akun }}
@@ -631,7 +631,7 @@
             $pembeliList = $this->piutangPembeliList->sortByDesc('saldo')->values();
             $isCampuranBuku = $this->selectedBukuIsCampuran;
             $labelPihak = $isCampuranBuku ? 'Supplier / Pembeli' : ($this->selectedBukuIsUtang ? 'Supplier' : 'Pembeli');
-            $labelBuku = $isCampuranBuku ? 'Titipan' : ($this->selectedBukuIsUtang ? 'Utang' : 'Piutang');
+            $labelBuku = $isCampuranBuku ? 'Titipan' : ($this->selectedBukuIsUtang ? 'Utang' : ($this->selectedPiutangSubAkun?->saldo_normal === 'kredit' ? 'Hutang' : 'Piutang'));
         @endphp
 
         @if ($pembeliList->isEmpty())
@@ -693,7 +693,7 @@
     {{-- MODAL LEVEL 2: Kartu Piutang/Utang --}}
     <x-filament::modal id="piutang-detail-modal" width="4xl">
         <x-slot name="heading">
-            Kartu {{ $this->selectedBukuIsCampuran ? 'Titipan' : ($this->selectedBukuIsUtang ? 'Utang' : 'Piutang') }}
+            Kartu {{ $this->selectedBukuIsCampuran ? 'Titipan' : ($this->selectedBukuIsUtang ? 'Utang' : ($this->selectedPiutangSubAkun?->saldo_normal === 'kredit' ? 'Hutang' : 'Piutang')) }}
             @if ($this->selectedPembeliRingkasan)
                 <span style="font-weight:400; color:var(--tree-text-muted,#9aa0bb);">
                     — {{ $this->selectedPembeliRingkasan->nama }}
@@ -710,7 +710,7 @@
             <div style="display:flex; gap:16px; margin-bottom:12px; font-size:12px; color:var(--tree-text-muted,#9aa0bb); flex-wrap:wrap; align-items:center;">
                 <span>Total Debit: <strong style="color:#34d399;">Rp {{ number_format($ringkasan->debit, 0, ',', '.') }}</strong></span>
                 <span>Total Kredit: <strong style="color:#f87171;">Rp {{ number_format($ringkasan->kredit, 0, ',', '.') }}</strong></span>
-                <span>Sisa {{ $this->selectedBukuIsCampuran ? 'Titipan' : ($this->selectedBukuIsUtang ? 'Utang' : 'Piutang') }}: <strong>Rp {{ number_format($ringkasan->saldo, 0, ',', '.') }}</strong></span>
+                <span>Sisa {{ $this->selectedBukuIsCampuran ? 'Titipan' : ($this->selectedBukuIsUtang ? 'Utang' : ($this->selectedPiutangSubAkun?->saldo_normal === 'kredit' ? 'Hutang' : 'Piutang')) }}: <strong>Rp {{ number_format($ringkasan->saldo, 0, ',', '.') }}</strong></span>
                 @if ($ringkasan->saldo > 0 && $ringkasan->hari_sejak_terakhir !== null)
                     <span style="padding:2px 8px; border-radius:9999px; font-weight:600;
                         background:{{ $ringkasan->hari_sejak_terakhir >= 30 ? 'rgba(248,113,113,0.15)' : 'rgba(154,160,187,0.15)' }};
